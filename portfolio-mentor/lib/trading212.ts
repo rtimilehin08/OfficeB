@@ -8,6 +8,8 @@ const BASE_URLS = {
 
 type Env = keyof typeof BASE_URLS;
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
 export class Trading212Error extends Error {
   constructor(message: string, readonly status?: number) {
     super(message);
@@ -44,6 +46,12 @@ async function get<T>(path: string): Promise<T> {
     headers: { Authorization: `Basic ${auth}` },
     // Trading 212 allows 1 summary call every 5 seconds. Cache for 30s.
     next: { revalidate: 30 },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  }).catch((err: unknown) => {
+    if (err instanceof Error && err.name === "TimeoutError") {
+      throw new Trading212Error("Trading 212 took too long to answer. Refresh in a minute.");
+    }
+    throw err;
   });
   if (!res.ok) {
     const hint =
@@ -57,7 +65,20 @@ async function get<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function getPortfolio(): Promise<PortfolioSnapshot> {
+// Visitors who arrive while a fetch is running share it, so a cold cache
+// never sends two summary calls inside Trading 212's 1-per-5-seconds limit.
+let inFlight: Promise<PortfolioSnapshot> | null = null;
+
+export function getPortfolio(): Promise<PortfolioSnapshot> {
+  if (!inFlight) {
+    inFlight = loadPortfolio().finally(() => {
+      inFlight = null;
+    });
+  }
+  return inFlight;
+}
+
+async function loadPortfolio(): Promise<PortfolioSnapshot> {
   if (usingSampleData()) {
     return {
       summary: sampleSummary,

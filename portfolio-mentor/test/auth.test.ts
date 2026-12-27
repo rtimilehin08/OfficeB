@@ -31,3 +31,16 @@ test("only exact public paths skip the password", () => {
   assert.equal(isPublicPath("/manifest.webmanifest/x"), false);
   assert.equal(isPublicPath("/_next/data/x"), false);
 });
+
+test("scheme name is case-insensitive", () => {
+  assert.equal(isAuthorized("basic " + Buffer.from("me:secret").toString("base64"), "secret"), true);
+});
+
+test("safeEqual handles different lengths and prefixes", async () => {
+  const { safeEqual } = await import("../lib/auth.ts");
+  assert.equal(safeEqual("abc", "abc"), true);
+  assert.equal(safeEqual("abc", "abcd"), false);
+  assert.equal(safeEqual("abcd", "abc"), false);
+  assert.equal(safeEqual("", "a"), false);
+  assert.equal(safeEqual("abc", "abd"), false);
+});
