@@ -21,17 +21,26 @@ function config() {
   return { key, secret, env };
 }
 
-/** True when no API key is set, so the app shows made-up sample data. */
+/**
+ * True when the app should show made-up sample data: USE_SAMPLE_DATA is "true",
+ * or neither the key nor the secret is set yet. Setting only one of them is an error.
+ */
 export function usingSampleData(): boolean {
   const { key, secret } = config();
-  return process.env.USE_SAMPLE_DATA === "true" || !key || !secret;
+  if (process.env.USE_SAMPLE_DATA === "true") return true;
+  if (!key && !secret) return true;
+  if (!key || !secret) {
+    throw new Trading212Error(
+      "Only one of T212_API_KEY and T212_API_SECRET is set. Add both in your hosting settings.",
+    );
+  }
+  return false;
 }
 
 async function get<T>(path: string): Promise<T> {
   const { key, secret, env } = config();
   const auth = Buffer.from(`${key}:${secret}`).toString("base64");
-  const base = process.env.T212_BASE_URL || BASE_URLS[env]; // override used only in tests
-  const res = await fetch(`${base}${path}`, {
+  const res = await fetch(`${BASE_URLS[env]}${path}`, {
     headers: { Authorization: `Basic ${auth}` },
     // Trading 212 allows 1 summary call every 5 seconds. Cache for 30s.
     next: { revalidate: 30 },
