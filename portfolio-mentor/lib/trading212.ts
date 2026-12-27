@@ -9,6 +9,7 @@ const BASE_URLS = {
 type Env = keyof typeof BASE_URLS;
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const FAILURE_COOLDOWN_MS = 5_000;
 
 export class Trading212Error extends Error {
   constructor(message: string, readonly status?: number) {
@@ -71,9 +72,20 @@ let inFlight: Promise<PortfolioSnapshot> | null = null;
 
 export function getPortfolio(): Promise<PortfolioSnapshot> {
   if (!inFlight) {
-    inFlight = loadPortfolio().finally(() => {
-      inFlight = null;
-    });
+    const request = loadPortfolio();
+    inFlight = request;
+    request.then(
+      () => {
+        inFlight = null;
+      },
+      // After a failure (often a rate limit), reuse the error for 5 seconds
+      // instead of calling Trading 212 again straight away.
+      () => {
+        setTimeout(() => {
+          if (inFlight === request) inFlight = null;
+        }, FAILURE_COOLDOWN_MS);
+      },
+    );
   }
   return inFlight;
 }
