@@ -1,0 +1,70 @@
+import type { AccountSummary, PortfolioSnapshot, Position } from "./types";
+import { samplePositions, sampleSummary } from "./sample-data";
+
+const BASE_URLS = {
+  live: "https://live.trading212.com/api/v0",
+  demo: "https://demo.trading212.com/api/v0",
+} as const;
+
+type Env = keyof typeof BASE_URLS;
+
+export class Trading212Error extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+  }
+}
+
+function config() {
+  const key = process.env.T212_API_KEY?.trim();
+  const secret = process.env.T212_API_SECRET?.trim();
+  const env: Env = process.env.T212_ENV === "demo" ? "demo" : "live";
+  return { key, secret, env };
+}
+
+/** True when no API key is set, so the app shows made-up sample data. */
+export function usingSampleData(): boolean {
+  const { key, secret } = config();
+  return process.env.USE_SAMPLE_DATA === "true" || !key || !secret;
+}
+
+async function get<T>(path: string): Promise<T> {
+  const { key, secret, env } = config();
+  const auth = Buffer.from(`${key}:${secret}`).toString("base64");
+  const base = process.env.T212_BASE_URL || BASE_URLS[env]; // override used only in tests
+  const res = await fetch(`${base}${path}`, {
+    headers: { Authorization: `Basic ${auth}` },
+    // Trading 212 allows 1 summary call every 5 seconds. Cache for 30s.
+    next: { revalidate: 30 },
+  });
+  if (!res.ok) {
+    const hint =
+      res.status === 401 || res.status === 403
+        ? "Trading 212 rejected the API key. Check T212_API_KEY and T212_API_SECRET."
+        : res.status === 429
+          ? "Too many requests to Trading 212. Wait a minute and refresh."
+          : `Trading 212 returned an error (${res.status}).`;
+    throw new Trading212Error(hint, res.status);
+  }
+  return (await res.json()) as T;
+}
+
+export async function getPortfolio(): Promise<PortfolioSnapshot> {
+  if (usingSampleData()) {
+    return {
+      summary: sampleSummary,
+      positions: samplePositions,
+      source: "sample",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+  const [summary, positions] = await Promise.all([
+    get<AccountSummary>("/equity/account/summary"),
+    get<Position[]>("/equity/positions"),
+  ]);
+  return {
+    summary,
+    positions,
+    source: config().env,
+    fetchedAt: new Date().toISOString(),
+  };
+}
