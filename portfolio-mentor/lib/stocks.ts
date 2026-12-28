@@ -20,7 +20,8 @@ const EXCHANGES: Record<string, { market: "UK" | "EU"; suffix: string }> = {
   a: { market: "EU", suffix: ".AS" },
 };
 
-const FUND = /\b(ETF|ETC|ETP|UCITS|index fund)\b/i;
+// Trading 212 often shortens fund names, such as "Vanguard S&P 500 (Acc)".
+const FUND = /\b(ETF|ETC|ETP|UCITS|index fund|iShares|Vanguard|SPDR)\b|\((Acc|Dist)\)/i;
 
 export function toStockRef(ticker: string, name: string): StockRef {
   const kind = FUND.test(name) ? "fund" : "stock";

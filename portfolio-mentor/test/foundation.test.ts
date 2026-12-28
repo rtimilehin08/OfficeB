@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { toStockRef } from "../lib/stocks.ts";
 import { calendarToken, isCronAuthorized, isSameOrigin } from "../lib/auth.ts";
-import { mapLimit, safeUrl } from "../lib/sources/http.ts";
+import { withRateLimitRetry } from "../lib/sources/finnhub.ts";
+import { mapLimit, safeUrl, SourceError } from "../lib/sources/http.ts";
 import { changeOver, parseChart } from "../lib/sources/yahoo.ts";
 import { parseAIJson } from "../lib/sources/ai.ts";
 
@@ -13,6 +14,7 @@ test("Trading 212 tickers map to data-source symbols", () => {
   assert.equal(toStockRef("BRK_B_US_EQ", "Berkshire").yahoo, "BRK-B");
   const vusa = toStockRef("VUSAl_EQ", "Vanguard S&P 500 UCITS ETF");
   assert.deepEqual([vusa.yahoo, vusa.finnhub, vusa.kind, vusa.market], ["VUSA.L", null, "fund", "UK"]);
+  assert.equal(toStockRef("CSP1l_EQ", "S&P 500 (Acc)").kind, "fund");
   assert.equal(toStockRef("XYZq_EQ", "Unknown").yahoo, null);
 });
 
@@ -62,4 +64,19 @@ test("price charts skip gaps and measure change", () => {
 test("AI JSON survives a code fence and rejects prose", () => {
   assert.deepEqual(parseAIJson('```json\n{"a":1}\n```'), { a: 1 });
   assert.equal(parseAIJson("sorry"), null);
+});
+
+test("a used-up free limit is retried, other failures are not", async () => {
+  let calls = 0;
+  const value = await withRateLimitRetry(async () => {
+    if (++calls < 3) throw new SourceError("Finnhub", 429);
+    return "ok";
+  }, 0);
+  assert.deepEqual([value, calls], ["ok", 3]);
+  calls = 0;
+  await assert.rejects(withRateLimitRetry(async () => {
+    calls++;
+    throw new SourceError("Finnhub", 403);
+  }, 0));
+  assert.equal(calls, 1);
 });
