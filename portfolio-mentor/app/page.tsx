@@ -15,10 +15,12 @@ export default async function Dashboard() {
     const message =
       err instanceof Trading212Error ? err.message : "Could not reach Trading 212. Try again soon.";
     return (
-      <main className="wrap">
-        <h1>Portfolio Mentor</h1>
+      <>
+        <header className="page-head">
+          <h1>Overview</h1>
+        </header>
         <div className="notice error">{message}</div>
-      </main>
+      </>
     );
   }
 
@@ -34,9 +36,9 @@ export default async function Dashboard() {
   });
 
   return (
-    <main className="wrap">
-      <header className="top">
-        <h1>Portfolio Mentor</h1>
+    <>
+      <header className="page-head">
+        <h1>Overview</h1>
         <span className="muted">Updated {updated}</span>
       </header>
 
@@ -110,6 +112,6 @@ export default async function Dashboard() {
       <footer className="muted foot">
         Data from Trading 212. Profit and loss is before tax and fees. Not financial advice.
       </footer>
-    </main>
+    </>
   );
 }
