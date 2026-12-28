@@ -56,8 +56,10 @@ async function get<T>(path: string): Promise<T> {
   });
   if (!res.ok) {
     const hint =
-      res.status === 401 || res.status === 403
-        ? "Trading 212 rejected the API key. Check T212_API_KEY and T212_API_SECRET."
+      res.status === 401
+        ? `Trading 212 rejected the API key (error 401 on ${path}). Check the key and secret match, come from your live ISA, and have no IP restriction.`
+        : res.status === 403
+          ? `Trading 212 refused access (error 403 on ${path}). The key is missing a permission: turn on the read permissions for account data and portfolio.`
         : res.status === 429
           ? "Too many requests to Trading 212. Wait a minute and refresh."
           : `Trading 212 returned an error (${res.status}).`;
