@@ -1,5 +1,5 @@
-import type { AccountSummary, PortfolioSnapshot, Position } from "./types";
-import { samplePositions, sampleSummary } from "./sample-data";
+import type { AccountSummary, PortfolioSnapshot, Position } from "./types.ts";
+import { samplePositions, sampleSummary } from "./sample-data.ts";
 
 const BASE_URLS = {
   live: "https://live.trading212.com/api/v0",
@@ -12,8 +12,10 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const FAILURE_COOLDOWN_MS = 5_000;
 
 export class Trading212Error extends Error {
-  constructor(message: string, readonly status?: number) {
+  readonly status?: number;
+  constructor(message: string, status?: number) {
     super(message);
+    this.status = status;
   }
 }
 
