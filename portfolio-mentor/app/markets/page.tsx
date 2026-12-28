@@ -70,7 +70,7 @@ function Sectors({ sectors }: { sectors: Trend[] }) {
         </thead>
         <tbody>
           {sectors.map((s) => (
-            <tr key={s.symbol} title={`${s.name}: ${percent(s.month)} over a month`}>
+            <tr key={s.symbol} title={s.month === null ? undefined : `${s.name}: ${percent(s.month)} over a month`}>
               <th scope="row">{s.name}</th>
               <td className={styles.barCell} aria-hidden>
                 <span className={styles.track}>

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parseTicker, emptyFundamentals, mapFundamentals, mapInsiders, mapPeers } from "../lib/compare/map.ts";
 import { compareStocks, pickAlternatives, type Measure } from "../lib/compare/verdict.ts";
 import { findAlternatives, getFundamentals, getInsiders, getPeers, SAMPLE_SYMBOLS } from "../lib/compare/index.ts";
+import { companySize } from "../lib/compare/size.ts";
 import { samplePositions } from "../lib/sample-data.ts";
 import { toStockRef } from "../lib/stocks.ts";
 import type { Fundamentals } from "../lib/contracts.ts";
@@ -134,4 +135,19 @@ test("one failed live call leaves the rest", async (t) => {
   assert.deepEqual(await getPeers("AAPL", false), []);
   assert.equal(await getInsiders("AAPL", false), null);
   assert.equal(await findAlternatives("AAPL", false), null);
+});
+
+test("company size keeps its own currency and moves up a unit when rounding does", () => {
+  assert.equal(companySize(3_460_000, "USD"), "US$3.46 trillion");
+  assert.equal(companySize(999.9, "GBP"), "£1 billion");
+  assert.match(companySize(50_000, "EUR"), /^€50 billion$/);
+  assert.equal(companySize(50_000, "?"), "50 billion");
+});
+
+test("a profit multiple beside a sales multiple is explained", () => {
+  const a = { ...emptyFundamentals("AAA"), pe: 20 };
+  const b = { ...emptyFundamentals("BBB"), priceToSales: 4 };
+  const value = compareStocks(a, b).measures.find((m: Measure) => m.key === "value")!;
+  assert.equal(value.winner, "unknown");
+  assert.match(value.note ?? "", /can't be compared/);
 });

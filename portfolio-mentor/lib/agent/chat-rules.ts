@@ -48,7 +48,7 @@ export function rulesAnswer(question: string, f: ChatFacts): string {
 
 function pickAnswer(q: string, f: ChatFacts): string {
   const m = f.mentions;
-  if (/\b(place|execute|make)\b.*\b(trade|order)|\b(buy|sell)\b.*\bfor me\b/.test(q))
+  if (/\b(place|execute)\b.*\b(trade|order)|\bmake (a|the|this|that|my) (trade|order)|\b(buy|sell)\b.*\bfor me\b/.test(q))
     return "I can't place trades. You make every trade yourself in the Trading 212 app. I can tell you what stands out in your holdings first, if you ask about one.";
   if (/\b(earnings|results|reports? (on|next|soon)|next report|reporting)\b|\bwhen\b.*\breports?\b/.test(q)) return earningsAnswer(f);
   if (/\b(news|headlines?|stories)\b/.test(q)) return newsAnswer(f);
@@ -60,7 +60,7 @@ function pickAnswer(q: string, f: ChatFacts): string {
   }
   if (/\b(compare|versus|vs)\b/.test(q)) return "Name two stocks and I will compare them, for example: Compare NVIDIA and Microsoft. For a stock you don't own, its short code in capitals works best, such as AMD.";
   if (/\b(risk|risky|riskiest|worr(y|ied)|danger|concentrat|diversif)/.test(q)) return riskAnswer(f);
-  if (/\b(market|markets|mood|fear|greed|open|closed)\b/.test(q)) return marketAnswer(f);
+  if (/\b(markets?|mood|fear|greed|closed)\b|\bopen (now|today|yet)\b/.test(q)) return marketAnswer(f);
   if (/\b(suggest|suggestions?|should i|look at|action|buy|sell|trim|do today|to do)\b/.test(q)) return actionsAnswer(f);
   if (/\b(portfolio|doing|holdings?|isa|profit|loss|losing|performance|worth|cash|best|worst|invest(ed|ments?))\b/.test(q)) return portfolioAnswer(f);
   return CAN_ANSWER;

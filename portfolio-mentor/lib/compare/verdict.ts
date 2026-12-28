@@ -62,7 +62,9 @@ function valueMeasure(a: Fundamentals, b: Fundamentals): Measure {
     winner: v ? judge(v.a, v.b, Math.max(v.a, v.b) * 0.1, "lower") : "unknown",
     note: losers.length > 0
       ? `${losers.join(" and ")} made a loss, so price against profit does not work.${v ? " We used sales instead." : ""}`
-      : v?.of === "sales" ? "Profit figures are missing for one of them, so we used sales." : null,
+      : v?.of === "sales" ? "Profit figures are missing for one of them, so we used sales."
+      : !v && own(a) !== NO_DATA && own(b) !== NO_DATA ? "One is price against profit and the other is price against sales, so they can't be compared."
+      : null,
   };
 }
 

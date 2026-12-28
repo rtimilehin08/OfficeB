@@ -176,3 +176,9 @@ test("the AI context is capped and a headline cannot close the data block", () =
   assert.match(text, /Tesla/);
   assert.equal(plainText("## Hi\n* **a**"), "Hi\n- a");
 });
+
+test("a past trade or opening an ISA is not mistaken for a trade order or market hours", () => {
+  assert.doesNotMatch(ask("How much did I make on my last trade?"), /can't place trades/);
+  assert.match(ask("Can you make a trade?"), /can't place trades/);
+  assert.notEqual(ask("Should I open an ISA?"), ask("Is the market open?"));
+});

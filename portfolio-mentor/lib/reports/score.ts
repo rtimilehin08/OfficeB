@@ -11,8 +11,8 @@ export interface Sector {
 }
 
 export const PICK_SECTORS: Sector[] = [
-  { etf: "XLK", name: "Technology", companies: ["AAPL", "AVGO", "AMD", "ORCL", "INTC"], industries: /technology|semiconductor|software|electronic/i },
-  { etf: "XLC", name: "Media and communications", companies: ["GOOGL", "META", "NFLX", "DIS", "TMUS"], industries: /media|communication|entertainment/i },
+  { etf: "XLK", name: "Technology", companies: ["AAPL", "AVGO", "AMD", "ORCL", "INTC"], industries: /technology|semiconductor|software|electronic|communications? equip/i },
+  { etf: "XLC", name: "Media and communications", companies: ["GOOGL", "META", "NFLX", "DIS", "TMUS"], industries: /media|communication(?!s? equip)|entertainment/i },
   { etf: "XLV", name: "Healthcare", companies: ["JNJ", "LLY", "UNH", "ABBV", "MRK"], industries: /health|pharma|biotech|life science/i },
   { etf: "XLF", name: "Banks and finance", companies: ["JPM", "V", "MA", "BAC", "GS"], industries: /bank|financ|insurance/i },
   { etf: "XLP", name: "Everyday essentials", companies: ["PG", "KO", "COST", "WMT", "PEP"], industries: /consumer products|beverage|food|tobacco|household/i },
@@ -154,7 +154,7 @@ export function toPick(f: Fundamentals, sector: Sector, scored: Score, month: nu
     sector: sector.name,
     why: [
       `It scores ${scored.score} out of 10 on our ${scored.checks.length} checks.`,
-      ...good.filter((c) => c !== weakest).slice(0, 3).map((c) => c.text),
+      ...good.filter((c) => c !== weakest || c.points === 2).slice(0, 3).map((c) => c.text),
       ...(month === null
         ? []
         : [`Its sector, ${sector.name.toLowerCase()}, is ${month < 0 ? "down" : "up"} ${pct(Math.abs(month))} over one month.`]),

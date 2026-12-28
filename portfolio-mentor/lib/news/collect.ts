@@ -39,14 +39,19 @@ export function searchName(ref: StockRef): string {
 
 const VAGUE = new Set(["bank", "global", "american", "general", "united", "first", "national", "royal", "british", "international", "standard"]);
 
+/** Whole words only, so "Sage" does not match "message". "Apple's" still counts. */
+function hasWords(title: string, words: string): boolean {
+  const escaped = words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu").test(title);
+}
+
 function mentions(title: string, ref: StockRef): boolean {
-  const lower = title.toLowerCase();
   const name = searchName(ref).toLowerCase();
   const first = name.split(" ")[0]!;
-  if (lower.includes(name)) return true;
+  if (hasWords(title, name)) return true;
   const words = title.split(/[^\p{L}\p{N}.&-]+/u);
   if (ref.symbol.length >= 3 && words.includes(ref.symbol)) return true;
-  return ref.kind === "stock" && first.length >= 4 && !VAGUE.has(first) && lower.includes(first);
+  return ref.kind === "stock" && first.length >= 4 && !VAGUE.has(first) && hasWords(title, first);
 }
 
 function tokens(title: string): Set<string> {

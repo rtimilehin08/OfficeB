@@ -123,6 +123,7 @@ test("sectors: held ones are skipped and the strongest month leads", () => {
   assert.equal(sectorOf({ symbol: "BA", market: "UK" }), "XLI");
   assert.equal(sectorOf({ symbol: "ZZZ", market: "US" }, "Hotels, Restaurants & Leisure"), "XLY");
   assert.equal(sectorOf({ symbol: "ZZZ", market: "US" }, "Consumer products"), "XLP");
+  assert.equal(sectorOf({ symbol: "ZZZ", market: "US" }, "Communications Equipment"), "XLK");
   assert.equal(sectorOf({ symbol: "ZZZ", market: "UK" }), null);
   const trend = (symbol: string, month: number | null) => ({ symbol, name: symbol, price: 1, day: 0, week: 0, month, points: [] });
   const got = chooseSectors(new Set(["XLK"]), [trend("XLK", 9), trend("XLE", 5), trend("XLU", 7), trend("XLB", null)]);

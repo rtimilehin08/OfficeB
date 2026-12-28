@@ -5,6 +5,7 @@ import { Notes } from "@/components/Notes";
 import { PortfolioError } from "@/components/PortfolioError";
 import { findAlternatives, getFundamentals, getPeers, SAMPLE_SYMBOLS } from "@/lib/compare";
 import { parseTicker } from "@/lib/compare/map";
+import { companySize } from "@/lib/compare/size";
 import { compareStocks, type Winner } from "@/lib/compare/verdict";
 import { loadContext, type PortfolioContext } from "@/lib/context";
 import type { Fundamentals } from "@/lib/contracts";
@@ -256,11 +257,4 @@ function CompanyHead({ f }: { f: Fundamentals }) {
       )}
     </th>
   );
-}
-
-function companySize(millions: number, currency: string): string {
-  const sign = currency === "USD" ? "$" : "£";
-  if (millions >= 1_000_000) return `${sign}${(millions / 1_000_000).toFixed(2)} trillion`;
-  if (millions >= 1_000) return `${sign}${(millions / 1_000).toFixed(0)} billion`;
-  return `${sign}${millions.toFixed(0)} million`;
 }

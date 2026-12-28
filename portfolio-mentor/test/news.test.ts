@@ -151,3 +151,11 @@ test("page address is parsed safely", () => {
   assert.equal(viewHref({ range: "week", tone: "bullish" }), "/news?range=week&tone=bullish");
   assert.equal(viewHref({ range: "today", tone: null }), "/news");
 });
+
+test("a company name matches whole words only", () => {
+  const sage = toStockRef("SGEl_EQ", "Sage Group plc");
+  const now = Date.now();
+  const item = (title: string): RssItem => ({ title, url: `https://a.com/${title.length}`, publisher: "x", publishedAt: new Date(now - 60_000).toISOString() });
+  const picked = pickCompany([item("A message for investors"), item("Sage's profit rises")], sage, 1, now);
+  assert.deepEqual(picked.map((s) => s.title), ["Sage's profit rises"]);
+});
