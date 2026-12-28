@@ -69,8 +69,9 @@ export function mapFundamentals(symbol: string, raw: RawFundamentals): Fundament
     week52Low: first(positive, "52WeekLow"),
     analysts: mapAnalysts(raw.recommendations),
   };
-  const found = f.sector !== null || f.name !== symbol || f.analysts !== null ||
-    [f.price, f.marketCapMillions, f.pe, f.priceToSales, f.revenueGrowth, f.netMargin, f.week52High].some((v) => v !== null);
+  // Anything beyond the empty record counts, so one lone figure still reaches the page.
+  const empty = emptyFundamentals(symbol);
+  const found = (Object.keys(f) as (keyof Fundamentals)[]).some((k) => f[k] !== empty[k]);
   return { ...f, source: found ? "live" : "unavailable" };
 }
 

@@ -151,3 +151,9 @@ test("a profit multiple beside a sales multiple is explained", () => {
   assert.equal(value.winner, "unknown");
   assert.match(value.note ?? "", /can't be compared/);
 });
+
+test("a single known figure is enough to count as live", () => {
+  const only = (metric: Record<string, number>) => mapFundamentals("AAA", { metrics: { metric } }).source;
+  assert.equal(only({ dividendYieldIndicatedAnnual: 2 }), "live");
+  assert.equal(only({}), "unavailable");
+});
