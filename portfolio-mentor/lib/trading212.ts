@@ -1,5 +1,6 @@
-import type { AccountSummary, PortfolioSnapshot, Position } from "./types";
-import { samplePositions, sampleSummary } from "./sample-data";
+import { freshUrl } from "./sources/http.ts";
+import type { AccountSummary, PortfolioSnapshot, Position } from "./types.ts";
+import { samplePositions, sampleSummary } from "./sample-data.ts";
 
 const BASE_URLS = {
   live: "https://live.trading212.com/api/v0",
@@ -12,8 +13,10 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const FAILURE_COOLDOWN_MS = 5_000;
 
 export class Trading212Error extends Error {
-  constructor(message: string, readonly status?: number) {
+  readonly status?: number;
+  constructor(message: string, status?: number) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -43,7 +46,7 @@ export function usingSampleData(): boolean {
 async function get<T>(path: string): Promise<T> {
   const { key, secret, env } = config();
   const auth = Buffer.from(`${key}:${secret}`).toString("base64");
-  const res = await fetch(`${BASE_URLS[env]}${path}`, {
+  const res = await fetch(freshUrl(`${BASE_URLS[env]}${path}`, 30), {
     headers: { Authorization: `Basic ${auth}` },
     // Trading 212 allows 1 summary call every 5 seconds. Cache for 30s.
     next: { revalidate: 30 },

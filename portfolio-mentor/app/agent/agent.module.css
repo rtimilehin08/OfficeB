@@ -1,0 +1,17 @@
+.markets { display: flex; flex-direction: column; gap: 4px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.badge { font-size: 12px; font-weight: 650; border: 1px solid var(--muted); border-radius: 999px; padding: 2px 10px; }
+.buy { color: var(--up); border-color: var(--up); }
+.sell { color: var(--down); border-color: var(--down); }
+.urgent { color: var(--down); font-size: 13px; font-weight: 650; }
+.headline { margin: 8px 0 6px; font-weight: 600; }
+.reasons { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.why summary { cursor: pointer; color: var(--accent); font-size: 14px; margin-bottom: 6px; }
+.intro { margin: 0; }
+.amount { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.amount input { width: 110px; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+.amount button { font: inherit; color: #fff; background: #3565c9; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+.plan { list-style: none; margin: 0 0 12px; padding: 0; }
+.plan li { padding: 10px 0; border-top: 1px solid var(--line); }
+.plan li:first-child { border-top: 0; }

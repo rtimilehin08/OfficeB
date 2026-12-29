@@ -1,0 +1,14 @@
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pair { display: grid; gap: 10px; grid-template-columns: 1fr; }
+@media (min-width: 720px) { .pair { grid-template-columns: 1fr 1fr; } }
+.slice + .slice { margin-top: 12px; }
+.why { margin: 8px 0; padding-left: 20px; }
+.why li + li { margin-top: 4px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.button {
+  min-height: 40px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); font: inherit; cursor: pointer;
+}
+.button:hover:not(:disabled) { border-color: var(--accent); }
+.button:disabled { opacity: 0.55; cursor: default; }
+.preview { width: 100%; height: 520px; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: #f2f4f7; }

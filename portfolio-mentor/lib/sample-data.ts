@@ -1,4 +1,4 @@
-import type { AccountSummary, Position } from "./types";
+import type { AccountSummary, Position } from "./types.ts";
 
 // Made-up numbers so the app works before you add your API key.
 function pos(

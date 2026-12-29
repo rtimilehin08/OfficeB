@@ -1,0 +1,17 @@
+.next { border-color: var(--accent); }
+.next .big { display: block; margin: 2px 0; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.month { font-size: 14px; margin: 16px 0 8px; }
+.facts { margin: 6px 0 0; }
+.add { display: inline-block; margin-top: 8px; padding: 4px 0; color: var(--accent); }
+.steps { margin: 10px 0; padding-left: 20px; }
+.copy { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.copy input {
+  flex: 1 1 200px; min-width: 0; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; font-size: 16px;
+}
+.copy button {
+  background: var(--accent); color: #0f1115; border: 0; border-radius: 8px; padding: 10px 14px;
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.verdict { white-space: nowrap; }

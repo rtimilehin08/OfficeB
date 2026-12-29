@@ -88,10 +88,8 @@ h2 { font-size: 16px; margin: 28px 0 10px; color: var(--muted); font-weight: 600
 /* Section pages */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
 .lead { color: var(--muted); margin: 0 0 16px; }
-.soon-title { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.soon-title svg { color: var(--accent); }
-.plan-list { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .more-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .more-link { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; }
 .more-link svg { color: var(--accent); flex: none; }
 .small-text { font-size: 13px; }
+.plan-list { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }

@@ -1,0 +1,32 @@
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* 16px stops iPhones zooming in on focus */
+.field input, .field select {
+  width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; min-height: 44px;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+}
+.field input { text-transform: uppercase; }
+.field input::placeholder { text-transform: none; }
+.button {
+  grid-column: 1 / -1; font: inherit; font-weight: 600; min-height: 44px; padding: 10px 16px;
+  color: #0b0d11; background: var(--accent); border: 0; border-radius: 8px; cursor: pointer;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.chip {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; font-size: 14px;
+  color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px; text-decoration: none;
+}
+.chip:hover { border-color: var(--accent); }
+.table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.table th, .table td { text-align: left; vertical-align: top; padding: 0 8px 0 0; font-weight: 400; overflow-wrap: anywhere; }
+.table thead th { padding-bottom: 12px; }
+.table .measure { padding-top: 12px; padding-bottom: 6px; border-top: 1px solid var(--line); }
+.table .value { padding-bottom: 12px; }
+.table .value strong { display: block; }
+.summary { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.reasons { margin: 6px 0 10px; padding-left: 20px; font-size: 14px; }
+.form + .list { margin-top: 12px; }
+@media (min-width: 720px) {
+  .form { grid-template-columns: 1fr 1fr auto; }
+  .button { grid-column: auto; }
+}
