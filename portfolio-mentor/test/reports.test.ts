@@ -19,7 +19,7 @@ const portfolio = breakdown({ snapshot });
 const agent = (suggestions: Suggestion[] = []): AgentReport => ({ source: "live", suggestions, notes: [] });
 const earnings: EarningsCalendar = { source: "live", upcoming: [], recent: [], notes: [] };
 const news: NewsDigest = { source: "live", days: 1, taggedBy: "ai", company: [], world: [], notes: [] };
-const heavy: Suggestion = { symbol: "NVDA", name: "NVIDIA", action: "trim", urgency: "high", headline: "Too big", reasons: ["45%"] };
+const heavy: Suggestion = { symbol: "NVDA", name: "NVIDIA", action: "sell", urgency: "high", headline: "Too big", reasons: ["45%"] };
 
 const numbers = (over: Partial<Fundamentals> = {}): Fundamentals => ({
   source: "live", symbol: "ABC", name: "Abc", sector: null, currency: "USD", price: 50, dayChangePercent: 0,
@@ -41,7 +41,7 @@ test("breakdown adds up and finds best and worst", () => {
 test("email text from feeds is escaped and unsafe links are dropped", () => {
   const story = {
     id: "1", symbol: "NVDA", title: "<script>x</script>", url: "javascript:alert(1)", publisher: "P\"",
-    publishedAt: now.toISOString(), reason: "<b>r</b>", tone: "bearish" as const,
+    publishedAt: now.toISOString(), reason: "<b>r</b>", knockOn: null, tone: "bearish" as const,
   };
   const good = { ...story, id: "2", tone: "bullish" as const, title: "Up", url: "https://a.com/?a=1&b=\"2" };
   const { html, text, subject } = buildMorning({

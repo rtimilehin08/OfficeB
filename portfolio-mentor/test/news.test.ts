@@ -6,7 +6,9 @@ import { clean, collect, fromFinnhub, pickCompany, pickWorld, sameStory, searchN
 import { classifyCompany, classifyWorld } from "../lib/news/tone.ts";
 import { readTags, tagRequest } from "../lib/news/ai-tags.ts";
 import { sampleNews } from "../lib/news/sample.ts";
-import { groupByHolding, parseView, viewHref } from "../lib/news/view.ts";
+import { companyKnockOn, moneyAtStake, sectionFor, touched } from "../lib/news/impact.ts";
+import { parseRange } from "../lib/news/view.ts";
+import { freshUrl } from "../lib/sources/http.ts";
 
 const NOW = Date.parse("2026-03-10T12:00:00Z");
 const nvda = toStockRef("NVDA_US_EQ", "NVIDIA");
@@ -109,11 +111,11 @@ test("AI labels are matched by id and validated", () => {
   const stories = ["a", "b", "c"].map((id): Story => ({ ...item(id), id, symbol: "NVDA", theme: null }));
   assert.equal(JSON.parse(tagRequest(stories, [nvda])).stories[1].id, "2");
   const tags = readTags(JSON.stringify({ tags: [
-    { id: 1, tone: "bullish", reason: " Good — very " }, { id: "1", tone: "bearish", reason: "repeat" },
+    { id: 1, tone: "bullish", reason: " Good — very ", knockOn: " Funds rise " }, { id: "1", tone: "bearish", reason: "repeat" },
     { id: "2", tone: "amazing", reason: "x" }, { id: "3", tone: "neutral", reason: 5 },
     { id: "9", tone: "neutral", reason: "x" }, { id: "__proto__", tone: "neutral", reason: "x" }, null,
   ] }), stories);
-  assert.deepEqual(tags, { a: { tone: "bullish", reason: "Good, very" } });
+  assert.deepEqual(tags, { a: { tone: "bullish", reason: "Good, very", knockOn: "Funds rise" } });
   assert.deepEqual(readTags("sorry", stories), {});
 });
 
@@ -142,14 +144,35 @@ test("sample news fits the chosen range", () => {
   const week = sampleNews(7, NOW);
   assert.ok(day.company.length < week.company.length && day.world.length < week.world.length);
   assert.deepEqual([...new Set(week.company.map((i) => i.symbol))].sort(), ["MSFT", "NVDA", "RR", "TSLA", "VUSA"]);
-  assert.equal(groupByHolding(week.company)[0]!.symbol, "NVDA");
+  assert.ok(week.company.every((i) => i.tone === "neutral" || i.knockOn));
 });
 
 test("page address is parsed safely", () => {
-  assert.deepEqual(parseView({ range: "week", tone: "bearish" }), { range: "week", tone: "bearish" });
-  assert.deepEqual(parseView({ range: ["week"], tone: "<b>" }), { range: "today", tone: null });
-  assert.equal(viewHref({ range: "week", tone: "bullish" }), "/news?range=week&tone=bullish");
-  assert.equal(viewHref({ range: "today", tone: null }), "/news");
+  assert.equal(parseRange({ range: "week" }), "week");
+  assert.equal(parseRange({ range: ["week"] }), "today");
+});
+
+test("a tone section puts the biggest holding first, two stories each, world last", () => {
+  const news = (id: string, symbol: string | null, tone: "bullish" | "bearish" = "bullish") =>
+    ({ ...item(id), id, symbol, tone, reason: "", knockOn: null });
+  const items = [news("w", null), news("r1", "RR"), news("n1", "NVDA"), news("n2", "NVDA"), news("n3", "NVDA"), news("b", "RR", "bearish")];
+  const weights = new Map([["NVDA", 30], ["RR", 10]]);
+  const { shown, more } = sectionFor(items, "bullish", weights);
+  assert.deepEqual(shown.map((i) => i.id), ["n1", "n2", "r1", "w"]);
+  assert.deepEqual(more.map((i) => i.id), ["n3"]);
+  assert.deepEqual(touched(items, "bullish", weights), { symbols: ["NVDA", "RR"], percent: 40 });
+});
+
+test("the effect on the owner's money and other holdings is spelled out", () => {
+  const h = { symbol: "NVDA", value: 1000, weightPercent: 20 } as Parameters<typeof moneyAtStake>[0];
+  assert.match(moneyAtStake(h, "GBP"), /20\.0% of your money.*£50\.00/);
+  assert.match(companyKnockOn(nvda, [nvda, vusa], "bullish")!, /VUSA/);
+  assert.equal(companyKnockOn(nvda, [nvda, vusa], "neutral"), null);
+});
+
+test("each cache period gets its own address", () => {
+  assert.equal(freshUrl("https://a.com", 60, 59_000), "https://a.com#0");
+  assert.equal(freshUrl("https://a.com", 60, 60_000), "https://a.com#1");
 });
 
 test("a company name matches whole words only", () => {

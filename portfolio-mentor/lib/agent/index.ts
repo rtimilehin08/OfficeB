@@ -5,9 +5,10 @@ import { getEarnings } from "../earnings/index.ts";
 import { getNews } from "../news/index.ts";
 import { hasFinnhub } from "../sources/finnhub.ts";
 import { mapLimit } from "../sources/http.ts";
-import { changeOver, priceHistory } from "../sources/yahoo.ts";
+import { changeOver, priceHistory, type PriceHistory } from "../sources/yahoo.ts";
 import type { StockRef } from "../stocks.ts";
-import { countTones, nextEarningsDate, pairHoldings, sortSuggestions, suggest } from "./rules.ts";
+import { samplePerformance } from "./sample.ts";
+import { countTones, nextEarningsDate, pairHoldings, performance, sortSuggestions, suggest } from "./rules.ts";
 
 const MAX_HOLDINGS = 20;
 
@@ -25,17 +26,21 @@ export async function buildReport(ctx: PortfolioContext, news: NewsDigest, earni
 
   const facts = await mapLimit(checked, 4, async ({ ref }) => {
     const code = ctx.sample ? ref.symbol : ref.finnhub;
-    const [company, insiders] = await Promise.all([
+    const [company, insiders, history] = await Promise.all([
       code && (ctx.sample || hasFinnhub()) ? getFundamentals(code, ctx.sample).catch(() => null) : null,
       code && ref.kind === "stock" && (ctx.sample || hasFinnhub()) ? getInsiders(code, ctx.sample).catch(() => null) : null,
+      ref.yahoo && !ctx.sample ? priceHistory(ref.yahoo, "1y").catch(() => null) : null,
     ]);
     const loaded = company?.source === "unavailable" ? null : company;
-    const chart = loaded?.price || ctx.sample ? null : await fromPriceChart(ref);
+    const chart = loaded?.price || !history ? null : fromPriceChart(ref, history);
     const fundamentals = loaded && chart
       ? { ...loaded, price: chart.price, dayChangePercent: chart.dayChangePercent, week52High: loaded.week52High ?? chart.week52High, week52Low: loaded.week52Low ?? chart.week52Low }
       : (loaded ?? chart);
     if (!fundamentals || (company && !loaded && ref.kind === "stock")) missing++;
-    return { fundamentals, insiders };
+    const recent = ctx.sample
+      ? (samplePerformance[ref.symbol] ?? null)
+      : history && history.closes.length > 0 ? performance(history.price, history.closes) : null;
+    return { fundamentals, insiders, recent };
   });
 
   const suggestions = checked.map(({ ref, holding }, i) =>
@@ -47,6 +52,7 @@ export async function buildReport(ctx: PortfolioContext, news: NewsDigest, earni
       fundamentals: facts[i]?.fundamentals ?? null,
       insiders: facts[i]?.insiders ?? null,
       news: news.source === "unavailable" ? null : countTones(news.company, ref),
+      performance: facts[i]?.recent ?? null,
       nextEarnings: nextEarningsDate(earnings.upcoming, ref, now),
       now,
     }),
@@ -66,21 +72,15 @@ export async function buildReport(ctx: PortfolioContext, news: NewsDigest, earni
 }
 
 /** Day move and one-year range from the price chart, for shares Finnhub does not cover. */
-async function fromPriceChart(ref: StockRef): Promise<Fundamentals | null> {
-  if (!ref.yahoo) return null;
-  try {
-    const { price, currency, closes } = await priceHistory(ref.yahoo, "1y");
-    const fullYear = closes.length >= 200;
-    return {
-      source: "live", symbol: ref.symbol, name: ref.name, sector: null, currency: currency ?? "",
-      price, dayChangePercent: changeOver(closes, 1), marketCapMillions: null,
-      pe: null, priceToSales: null, priceToBook: null, revenueGrowth: null, epsGrowth: null,
-      netMargin: null, debtToEquity: null, dividendYield: null,
-      week52High: fullYear ? Math.max(price, ...closes) : null,
-      week52Low: fullYear ? Math.min(price, ...closes) : null,
-      analysts: null,
-    };
-  } catch {
-    return null;
-  }
+function fromPriceChart(ref: StockRef, { price, currency, closes }: PriceHistory): Fundamentals {
+  const fullYear = closes.length >= 200;
+  return {
+    source: "live", symbol: ref.symbol, name: ref.name, sector: null, currency: currency ?? "",
+    price, dayChangePercent: changeOver(closes, 1), marketCapMillions: null,
+    pe: null, priceToSales: null, priceToBook: null, revenueGrowth: null, epsGrowth: null,
+    netMargin: null, debtToEquity: null, dividendYield: null,
+    week52High: fullYear ? Math.max(price, ...closes) : null,
+    week52Low: fullYear ? Math.min(price, ...closes) : null,
+    analysts: null,
+  };
 }

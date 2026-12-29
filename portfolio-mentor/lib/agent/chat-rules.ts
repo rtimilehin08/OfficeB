@@ -1,6 +1,8 @@
-import type { AgentReport, EarningsCalendar, Fundamentals, MarketsSnapshot, NewsDigest, NewsItem } from "../contracts.ts";
+import type { AgentReport, EarningsCalendar, Fundamentals, MarketsSnapshot, NewsDigest, NewsItem, Suggestion } from "../contracts.ts";
 import type { PortfolioContext } from "../context.ts";
 import { formatMoney, formatPercent, formatSigned } from "../portfolio.ts";
+import type { CalendarEvent } from "../calendar/parse.ts";
+import { planLine, type Plan } from "./plan.ts";
 import { marketStatus } from "./hours.ts";
 import type { Mention } from "./mentions.ts";
 import { MAX_CHARS } from "./messages.ts";
@@ -12,6 +14,8 @@ export interface ChatFacts {
   news: NewsDigest;
   earnings: EarningsCalendar;
   markets: MarketsSnapshot;
+  plan: Plan;
+  bigDays: CalendarEvent[];
   mentions: (Mention & { fundamentals: Fundamentals | null })[];
   now: Date;
 }
@@ -25,6 +29,8 @@ const CAN_ANSWER = `I can answer questions like these:
 - Compare NVIDIA and Microsoft
 - What is in the news?
 - When are the next results?
+- How should I split my monthly money?
+- What big days are coming up?
 - What does P/E mean?`;
 
 const GLOSSARY: [RegExp, string][] = [
@@ -37,7 +43,9 @@ const GLOSSARY: [RegExp, string][] = [
   [/bullish|bearish/i, "Bullish means expecting prices to rise. Bearish means expecting prices to fall."],
   [/\b(etf|fund)s?\b/i, "An ETF is a fund you buy like a share. It holds many companies at once, so one bad company hurts less."],
   [/\bisa\b/i, "A Stocks and Shares ISA is a UK account where your gains and dividends are free of UK tax."],
+  [/dollar cost|pound cost|\bdca\b/i, "Dollar cost averaging means putting in the same amount of money on a regular date, such as every month. You buy more shares when prices are low and fewer when they are high, so you don't have to guess the best day."],
   [/\btrim/i, "To trim means to sell a small part of a holding and keep the rest."],
+  [/\b(cpi|inflation)\b/i, "Inflation is how fast prices rise. CPI is the main way to measure it. High inflation can keep interest rates high, which often weighs on shares."],
   [/fear (and|&) greed/i, "The Fear and Greed score runs from 0 (investors are very scared) to 100 (investors are very greedy). It shows mood, not where prices go next."],
 ];
 
@@ -58,6 +66,8 @@ function pickAnswer(q: string, f: ChatFacts): string {
     const term = GLOSSARY.find(([re]) => re.test(q) && /\b(what(['’]?s| is| are| does)|mean|explain|define)/.test(q));
     if (term && !/\bmy\b/.test(q)) return term[1];
   }
+  if (/\b(dca|averaging|split|rebalanc|target|per month|monthly|each month|every month)|\b(how much|what (percent|%)|percentages?)\b.*\b(hold|own|invest|put)/.test(q)) return planAnswer(f);
+  if (/\b(big days?|calendar|economic|economy|events?|fed|interest rates?|inflation|jobs report)\b/.test(q)) return bigDaysAnswer(f);
   if (/\b(compare|versus|vs)\b/.test(q)) return "Name two stocks and I will compare them, for example: Compare NVIDIA and Microsoft. For a stock you don't own, its short code in capitals works best, such as AMD.";
   if (/\b(risk|risky|riskiest|worr(y|ied)|danger|concentrat|diversif)/.test(q)) return riskAnswer(f);
   if (/\b(markets?|mood|fear|greed|closed)\b|\bopen (now|today|yet)\b/.test(q)) return marketAnswer(f);
@@ -87,7 +97,7 @@ function portfolioAnswer(f: ChatFacts): string {
     `On paper you are ${inv.unrealizedProfitLoss >= 0 ? "up" : "down"} ${formatMoney(Math.abs(inv.unrealizedProfitLoss), ccy(f))} (${formatPercent(percent)}) on what you hold.`,
   ];
   if (ranked.length > 1) lines.push(`Best so far: ${line(ranked[0]!)}.`, `Weakest so far: ${line(ranked.at(-1)!)}.`);
-  const top = f.report.suggestions.find((s) => s.action !== "hold");
+  const top = f.report.suggestions.find(needsLook);
   lines.push(top ? `First thing to look at: ${top.headline}` : "Nothing needs action right now.");
   return lines.join("\n");
 }
@@ -119,11 +129,27 @@ function riskAnswer(f: ChatFacts): string {
   return lines.join("\n");
 }
 
+const needsLook = (s: Suggestion) => s.action !== "hold" || s.urgency !== "low";
+
+function planAnswer(f: ChatFacts): string {
+  if (f.plan.rows.length === 0) return "You have no holdings yet, so there is nothing to split.";
+  return [
+    `If you add ${formatMoney(f.plan.monthly, ccy(f))} a month, this split moves you towards a safer balance:`,
+    ...f.plan.rows.slice(0, 12).map((r) => `- ${planLine(r, ccy(f))}`),
+    "No single company gets a target above 15%. You can change the monthly amount on the Agent page.",
+  ].join("\n");
+}
+
+function bigDaysAnswer(f: ChatFacts): string {
+  if (f.bigDays.length === 0) return "I have no big days in the next two weeks. The Calendar page shows the months after that.";
+  return ["Big days in the next two weeks:", ...f.bigDays.slice(0, 8).map((e) => `- ${e.date}${e.time ? ` ${e.time}` : ""}, ${e.place}: ${e.title}. ${e.effect}`)].join("\n");
+}
+
 function actionsAnswer(f: ChatFacts): string {
   const list = f.report.suggestions;
   if (list.length === 0) return "You have no holdings yet, so there is nothing to suggest.";
-  const active = list.filter((s) => s.action !== "hold").slice(0, 5);
-  if (active.length === 0) return "Nothing needs action right now. All your holdings are marked hold.";
+  const active = list.filter(needsLook).slice(0, 5);
+  if (active.length === 0) return "Nothing needs action right now. All your holdings are marked Hold.";
   return ["Here is what stands out, most urgent first:", ...active.map((s) => `- ${s.symbol} (${s.action}): ${s.headline}`), "Ask me why about any of them. The choice is yours."].join("\n");
 }
 
@@ -136,7 +162,7 @@ function stockAnswer(m: Mentioned, f: ChatFacts): string {
   const held = heldFor(m, f);
   const { signals } = weigh({
     symbol: m.symbol, name: m.name, fund: m.ref?.kind === "fund", holding: held?.holding ?? null,
-    fundamentals: m.fundamentals, insiders: null, news: null, nextEarnings: null, now: f.now,
+    fundamentals: m.fundamentals, insiders: null, news: null, performance: null, nextEarnings: null, now: f.now,
   });
   if (!signals.length) return `I don't have figures for ${m.name}. ${NO_FIGURES}`;
   const part = (title: string, keep: (points: number) => boolean) => {

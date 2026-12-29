@@ -6,8 +6,9 @@ works on your phone as a home screen app. It never places trades.
 | Section | What it does |
 | --- | --- |
 | Overview | Total value, unrealised profit or loss, cash and each holding |
-| News | Bullish and bearish stories for each holding, plus world news in simple words |
-| Agent | Suggests buy more, hold, trim or watch, with reasons, and answers your questions |
+| News | Good (bullish) and bad (bearish) news for your holdings: what it means for you and the knock-on effect |
+| Calendar | Big economy days, interest rate decisions and your companies' results, each explained |
+| Agent | Buy, Hold or Sell for each holding with reasons, target shares, a monthly buying plan and a chat. Updates every minute while open |
 | Compare | Two stocks side by side, and cheaper alternatives |
 | Markets | Fear and Greed, main markets, and which sectors are rising |
 | Earnings | Results dates, with a link that adds them to Google Calendar |
@@ -82,6 +83,9 @@ Each feature has one loader in `lib/<feature>/index.ts` that returns a shape fro
 
 - Trading 212 Public API v0, HTTP Basic auth, cached for 30 seconds.
 - Finnhub free plan: US listings only, 60 calls a minute. Calls wait and retry at the limit.
+- Forex Factory weekly calendar file: 2 downloads in 5 minutes, so it is kept for 3 hours. Its terms ban republishing the data, so get permission before other people use this app.
+- Tradays calendar: free widget, shown in its own frame.
+- Interest rate days for 2027 are typed into `lib/calendar/meetings.ts`. Add each new year there.
 - Yahoo Finance charts, Google News RSS and the CNN Fear and Greed feed: unofficial, no key.
   Pages show a note when one does not answer.
 - Google Gemini free tier. Set `GEMINI_MODEL` if the default model is retired.

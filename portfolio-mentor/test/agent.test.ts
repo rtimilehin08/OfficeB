@@ -4,8 +4,10 @@ import { buildContext, MAX_CONTEXT_CHARS, plainText } from "../lib/agent/chat-co
 import { rulesAnswer, type ChatFacts } from "../lib/agent/chat-rules.ts";
 import { marketStatus } from "../lib/agent/hours.ts";
 import { findMentions, questionMentions } from "../lib/agent/mentions.ts";
+import { buildPlan, readMonthly } from "../lib/agent/plan.ts";
+import { sampleWeek } from "../lib/calendar/parse.ts";
 import { fitHistory, MAX_BODY_BYTES, parseMessages, readLimited } from "../lib/agent/messages.ts";
-import { daysUntil, pairHoldings, sortSuggestions, suggest, weigh, type RuleInput } from "../lib/agent/rules.ts";
+import { daysUntil, pairHoldings, performance, sortSuggestions, suggest, weigh, type RuleInput } from "../lib/agent/rules.ts";
 import type { Fundamentals, NewsItem } from "../lib/contracts.ts";
 import { toHoldings, type Holding } from "../lib/portfolio.ts";
 import { samplePositions, sampleSummary } from "../lib/sample-data.ts";
@@ -25,7 +27,7 @@ const company = (over: Partial<Fundamentals> = {}): Fundamentals => ({
 const input = (over: Partial<RuleInput> = {}): RuleInput => ({
   symbol: "ABC", name: "Abc", fund: false, holding: holding(), fundamentals: company(),
   insiders: { symbol: "ABC", buys: 0, sells: 0, netShares: 0, latest: null },
-  news: { bullish: 1, bearish: 1, neutral: 2 }, nextEarnings: null, now, ...over,
+  news: { bullish: 1, bearish: 1, neutral: 2 }, performance: null, nextEarnings: null, now, ...over,
 });
 const buying = { symbol: "ABC", buys: 3, sells: 0, netShares: 500, latest: null };
 const strong = { fundamentals: company({ pe: 14, epsGrowth: 20 }), insiders: buying };
@@ -35,41 +37,42 @@ test("a calm holding is a hold", () => {
   assert.deepEqual([s.action, s.urgency], ["hold", "low"]);
 });
 
-test("three points make a buy, two make a watch", () => {
+test("three points make a buy, two make a hold worth a look", () => {
   assert.equal(weigh(input(strong)).score, 3);
-  assert.equal(suggest(input(strong)).action, "buy more");
-  assert.equal(suggest(input({ ...strong, insiders: null })).action, "watch");
+  assert.equal(suggest(input(strong)).action, "buy");
+  const two = suggest(input({ ...strong, insiders: null }));
+  assert.deepEqual([two.action, two.urgency], ["hold", "normal"]);
 });
 
-test("weight over 25% in one company means trim, but not at 25% and not for a fund", () => {
+test("weight over 25% in one company means sell, but not at 25% and not for a fund", () => {
   const at = (w: number, over: Partial<RuleInput> = {}) => suggest(input({ holding: holding({ weightPercent: w }), ...over }));
   assert.equal(at(25).action, "hold");
-  assert.equal(at(25.1).action, "trim");
+  assert.equal(at(25.1).action, "sell");
   assert.equal(at(25.1).urgency, "normal");
   assert.equal(at(41).urgency, "high");
   assert.deepEqual([at(80, { fund: true }).action, at(80, { fund: true }).urgency], ["hold", "low"]);
-  assert.notEqual(at(30, strong).action, "buy more");
+  assert.notEqual(at(30, strong).action, "buy");
 });
 
-test("little data never gives a buy or a trim, and says so", () => {
+test("little data never gives a buy or a sell, and says so", () => {
   const thin = suggest(input({ fundamentals: null, insiders: null, news: null, holding: holding({ weightPercent: 35 }) }));
-  assert.equal(thin.action, "watch");
-  assert.match(thin.reasons.at(-1)!, /Only 0 of our 5 checks/);
+  assert.deepEqual([thin.action, thin.urgency], ["hold", "normal"]);
+  assert.match(thin.reasons.at(-1)!, /Only 0 of our 6 checks/);
   assert.equal(suggest(input({ fundamentals: null, insiders: null, news: null })).action, "hold");
 });
 
 test("a 5% day is urgent and blocks a buy", () => {
   const move = (d: number) => suggest(input({ fundamentals: company({ pe: 14, epsGrowth: 20, dayChangePercent: d }), insiders: buying }));
   assert.equal(move(4.9).urgency, "normal");
-  assert.deepEqual([move(5).urgency, move(5).action], ["high", "watch"]);
+  assert.deepEqual([move(5).urgency, move(5).action], ["high", "hold"]);
   assert.match(move(-5).headline, /down 5%/);
 });
 
-test("results within 7 days turn any call into watch", () => {
-  assert.equal(suggest(input({ ...strong, nextEarnings: "2026-03-10" })).action, "watch");
-  assert.equal(suggest(input({ ...strong, nextEarnings: "2026-03-11" })).action, "buy more");
+test("results within 7 days turn any call into hold", () => {
+  assert.equal(suggest(input({ ...strong, nextEarnings: "2026-03-10" })).action, "hold");
+  assert.equal(suggest(input({ ...strong, nextEarnings: "2026-03-11" })).action, "buy");
   assert.equal(suggest(input({ nextEarnings: "2026-03-03" })).reasons[0]!.includes("today"), true);
-  assert.equal(suggest(input({ holding: holding({ weightPercent: 30 }), nextEarnings: "2026-03-05" })).action, "watch");
+  assert.equal(suggest(input({ holding: holding({ weightPercent: 30 }), nextEarnings: "2026-03-05" })).action, "hold");
   assert.equal(daysUntil("rubbish", now), null);
 });
 
@@ -85,9 +88,9 @@ test("a loss-making company is a warning even without a P/E", () => {
 });
 
 test("most urgent suggestions come first", () => {
-  const s = (symbol: string, action: "trim" | "hold" | "watch", urgency: "high" | "normal" | "low") =>
+  const s = (symbol: string, action: "sell" | "hold", urgency: "high" | "normal" | "low") =>
     ({ symbol, name: symbol, action, urgency, headline: "", reasons: [] });
-  const sorted = sortSuggestions([s("A", "hold", "low"), s("B", "watch", "normal"), s("C", "trim", "normal"), s("D", "watch", "high")]);
+  const sorted = sortSuggestions([s("A", "hold", "low"), s("B", "hold", "normal"), s("C", "sell", "normal"), s("D", "hold", "high")]);
   assert.deepEqual(sorted.map((x) => x.symbol), ["D", "C", "B", "A"]);
 });
 
@@ -123,7 +126,7 @@ test("a long chat is cut to what the server accepts", () => {
 const refs = refsFromPositions(samplePositions);
 const story = (over: Partial<NewsItem>): NewsItem => ({
   id: "1", symbol: "TSLA", title: "Tesla sales slip", url: "https://a.com", publisher: "A", publishedAt: now.toISOString(),
-  tone: "bearish", reason: "Fewer cars sold.", ...over,
+  tone: "bearish", reason: "Fewer cars sold.", knockOn: null, ...over,
 });
 function facts(question: string, over: Partial<ChatFacts> = {}): ChatFacts {
   const ctx = { snapshot: { summary: sampleSummary, positions: samplePositions, source: "sample" as const, fetchedAt: "" }, holdings: toHoldings(samplePositions), refs, sample: true };
@@ -131,6 +134,8 @@ function facts(question: string, over: Partial<ChatFacts> = {}): ChatFacts {
     suggest(input({ symbol: ref.symbol, name: ref.name, fund: ref.kind === "fund", holding })));
   return {
     ctx, now,
+    plan: buildPlan(ctx.holdings, ctx.refs, suggestions, 100),
+    bigDays: sampleWeek("2026-03-03"),
     report: { source: "sample", suggestions, notes: [] },
     news: { source: "sample", days: 7, taggedBy: "sample", company: [story({})], world: [], notes: [] },
     earnings: { source: "sample", recent: [], notes: [], upcoming: [{ symbol: "MSFT", name: "Microsoft", date: "2026-03-05", time: "after close", epsEstimate: 3, epsActual: null, revenueEstimate: null, revenueActual: null }] },
@@ -165,6 +170,9 @@ test("basic answers cover the common questions", () => {
   assert.match(ask("What does P/E mean?"), /share price divided/);
   assert.match(ask("Is the market open?"), /Open until/);
   assert.match(ask("Sell Tesla for me"), /can't place trades/);
+  assert.match(ask("How should I split my monthly money?"), /£100\.00 a month[\s\S]*VUSA: now/);
+  assert.match(ask("What big days are coming up?"), /Core CPI/);
+  assert.match(ask("What is dollar cost averaging?"), /same amount/);
   assert.match(ask("Tell me a joke"), /I can answer/);
 });
 
@@ -181,4 +189,51 @@ test("a past trade or opening an ISA is not mistaken for a trade order or market
   assert.doesNotMatch(ask("How much did I make on my last trade?"), /can't place trades/);
   assert.match(ask("Can you make a trade?"), /can't place trades/);
   assert.notEqual(ask("Should I open an ISA?"), ask("Is the market open?"));
+});
+
+test("recent performance adds a dip only while the longer trend is up", () => {
+  const score = (p: object, fund = false) => weigh(input({ fund, performance: { month: 0, quarter: 0, versusAverage: 5, belowHigh: 0, ...p } })).score;
+  const base = score({});
+  assert.equal(score({ belowHigh: 20 }) - base, 1);
+  assert.equal(score({ belowHigh: 20, versusAverage: -5 }) - base, 0);
+  assert.equal(score({ quarter: 12 }) - base, 1);
+  assert.equal(score({ quarter: -20, versusAverage: -5 }) - base, -1);
+  const fund = suggest(input({ fund: true, performance: { month: -8, quarter: -9, versusAverage: -3, belowHigh: 11 } }));
+  assert.equal(fund.action, "buy");
+  const p = performance(80, [...Array(199).fill(100), 80]);
+  assert.deepEqual([Math.round(p.belowHigh), p.quarter, Math.round(p.versusAverage!)], [20, -20, -20]);
+  assert.equal(performance(5, [5]).versusAverage, null);
+});
+
+const plan = (rows: [string, number, "buy" | "hold" | "sell", ("fund" | "stock")?][], monthly = 100) => {
+  const total = rows.reduce((s, r) => s + r[1], 0);
+  return buildPlan(
+    rows.map(([symbol, value]) => holding({ symbol, name: symbol, value, weightPercent: (value / total) * 100 })),
+    rows.map(([name, , , kind]) => ({ ...refs[0]!, name, kind: kind ?? "stock" })),
+    rows.map(([name, , action]) => ({ symbol: name, name, action, urgency: "low" as const, headline: "", reasons: [] })), monthly);
+};
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.01, `${a} is not ${b}`);
+
+test("the plan caps companies, shrinks weak ones and always adds up", () => {
+  const cases = [
+    plan([["A", 500, "hold"], ["B", 100, "sell"], ["F", 400, "hold", "fund"]]),
+    plan([["A", 500, "hold"], ["B", 500, "hold"]]),
+    plan([["A", 100, "buy"], ["B", 100, "hold"], ["F", 800, "hold", "fund"]]),
+    plan([["A", 100, "sell"]], 1),
+    plan([["A", 1, "hold"], ["F", 9999, "hold", "fund"]], 33.33),
+  ];
+  for (const p of cases) {
+    near(p.rows.reduce((s, r) => s + r.target, 0), 100);
+    near(p.rows.reduce((s, r) => s + r.invest, 0), p.monthly);
+    for (const r of p.rows) assert.ok(r.invest === 0 || r.invest >= 1);
+  }
+  const [a, b, f] = cases[0]!.rows;
+  assert.deepEqual([a!.target, a!.invest, b!.target, b!.invest, f!.invest], [15, 0, 7.5, 0, 100]);
+  assert.equal(cases[1]!.rows.at(-1)!.symbol, null);
+  near(cases[2]!.rows[0]!.target, 12.5);
+  assert.deepEqual(plan([]).rows, []);
+});
+
+test("the monthly amount falls back to a safe number", () => {
+  assert.deepEqual(["250", "12.345", "0", "-5", "x", "", "1e9", undefined].map(readMonthly), [250, 12.35, 100, 100, 100, 100, 100, 100]);
 });

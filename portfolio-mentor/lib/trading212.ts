@@ -1,3 +1,4 @@
+import { freshUrl } from "./sources/http.ts";
 import type { AccountSummary, PortfolioSnapshot, Position } from "./types.ts";
 import { samplePositions, sampleSummary } from "./sample-data.ts";
 
@@ -45,7 +46,7 @@ export function usingSampleData(): boolean {
 async function get<T>(path: string): Promise<T> {
   const { key, secret, env } = config();
   const auth = Buffer.from(`${key}:${secret}`).toString("base64");
-  const res = await fetch(`${BASE_URLS[env]}${path}`, {
+  const res = await fetch(freshUrl(`${BASE_URLS[env]}${path}`, 30), {
     headers: { Authorization: `Basic ${auth}` },
     // Trading 212 allows 1 summary call every 5 seconds. Cache for 30s.
     next: { revalidate: 30 },

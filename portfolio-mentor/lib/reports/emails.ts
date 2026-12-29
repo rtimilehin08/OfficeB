@@ -95,6 +95,9 @@ function earningsBlocks(events: EarningsEvent[], title: string): Block[] {
   ];
 }
 
+const storyNote = (n: NewsItem) =>
+  [n.reason, n.knockOn && `Knock-on: ${n.knockOn}`, `(${n.publisher})`].filter(Boolean).join(" ");
+
 function storyItems(items: NewsItem[], want: "bullish" | "bearish"): Item[] {
   return items
     .filter((n) => n.tone === want)
@@ -103,7 +106,7 @@ function storyItems(items: NewsItem[], want: "bullish" | "bearish"): Item[] {
       label: want === "bullish" ? "▲ Good news (bullish)" : "▼ Bad news (bearish)",
       tone: want === "bullish" ? "up" : "down",
       text: n.title,
-      sub: [n.reason, n.publisher].filter(Boolean).join(" · "),
+      sub: storyNote(n),
       url: n.url,
     }));
 }
@@ -135,7 +138,7 @@ export function buildMorning(d: MorningData): Email {
         type: "list",
         items: news.world.slice(0, WORLD_STORIES).map((n) => ({
           text: n.title,
-          sub: [n.reason, n.publisher].filter(Boolean).join(" · "),
+          sub: storyNote(n),
           url: n.url,
         })),
       },

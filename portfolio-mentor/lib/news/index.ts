@@ -5,9 +5,11 @@ import type { StockRef } from "../stocks.ts";
 import { cached } from "../cache.ts";
 import { askAI, hasAI } from "../sources/ai.ts";
 import { hasFinnhub } from "../sources/finnhub.ts";
+import { mapLimit } from "../sources/http.ts";
 import { collect, type Story } from "./collect.ts";
 import { classifyCompany, classifyWorld, type Tag } from "./tone.ts";
 import { readTags, tagRequest, TAG_SYSTEM } from "./ai-tags.ts";
+import { companyKnockOn } from "./impact.ts";
 import { sampleNews } from "./sample.ts";
 
 const MAX_HOLDINGS = 25;
@@ -15,11 +17,22 @@ const AI_REST = 5 * 60_000;
 // After a failed call the AI is left alone for a while, so an outage does not slow down every visit.
 let aiFailedAt = 0;
 
+const AI_BATCH = 35;
+
+/** Small batches side by side answer faster than one long one, and one failure costs less. */
 async function aiTags(stories: Story[], refs: StockRef[]): Promise<Record<string, Tag>> {
+  const batches: Story[][] = [];
+  for (let i = 0; i < stories.length; i += AI_BATCH) batches.push(stories.slice(i, i + AI_BATCH));
+  const answers = await mapLimit(batches, 4, (batch) => tagBatch(batch, refs));
+  if (answers.every((a) => a === null)) throw new Error("No batch was answered.");
+  return Object.assign({}, ...answers.filter((a) => a !== null));
+}
+
+async function tagBatch(stories: Story[], refs: StockRef[]): Promise<Record<string, Tag>> {
   const key = createHash("sha256")
     .update([...stories.map((s) => s.id), "|", ...refs.map((r) => r.symbol)].join(","))
     .digest("hex");
-  return cached(["news-tags-v1", key], 3 * 3600, async () => {
+  return cached(["news-tags-v2", key], 3 * 3600, async () => {
     const answer = await askAI({
       system: TAG_SYSTEM,
       messages: [{ role: "user", text: tagRequest(stories, refs) }],
@@ -31,6 +44,12 @@ async function aiTags(stories: Story[], refs: StockRef[]): Promise<Record<string
     if (Object.keys(tags).length === 0) throw new Error("No usable tags.");
     return tags;
   });
+}
+
+function keywordTag(s: Omit<Story, "theme">, refs: StockRef[]): Tag {
+  const tag = classifyCompany(s.title);
+  const ref = refs.find((r) => r.symbol === s.symbol);
+  return { ...tag, knockOn: ref ? companyKnockOn(ref, refs, tag.tone) : null };
 }
 
 /** News for the holdings and the world over the last 24 hours or 7 days. Never throws. */
@@ -89,7 +108,7 @@ async function liveNews(ctx: PortfolioContext, days: 1 | 7, now: number): Promis
 
   const finish = ({ theme, ...s }: Story): NewsItem => ({
     ...s,
-    ...(tags[s.id] ?? (theme ? classifyWorld(s.title, theme, refs) : classifyCompany(s.title))),
+    ...(tags[s.id] ?? (theme ? classifyWorld(s.title, theme, refs) : keywordTag(s, refs))),
   });
   return {
     source: nothingAnswered ? "unavailable" : "live",

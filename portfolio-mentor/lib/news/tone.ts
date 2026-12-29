@@ -4,7 +4,28 @@ import type { StockRef } from "../stocks.ts";
 export interface Tag {
   tone: Tone;
   reason: string;
+  knockOn: string | null;
 }
+
+/** What each kind of world news tends to lead to next. */
+const NEXT: Record<Theme, Record<"bullish" | "bearish", string>> = {
+  rates: {
+    bullish: "Cheaper borrowing tends to help fast-growing companies and house builders most. Banks can earn a little less.",
+    bearish: "Dearer borrowing tends to hurt fast-growing companies and house builders most. Banks can earn a little more.",
+  },
+  tariffs: {
+    bullish: "Lower costs can feed through to cheaper goods, slower price rises and steadier shares worldwide.",
+    bearish: "Companies often pass the tax on, so prices rise, and other countries can hit back with their own tariffs.",
+  },
+  inflation: {
+    bullish: "Central banks then have more room to cut interest rates, which could lift shares and bonds.",
+    bearish: "Central banks may then keep interest rates high for longer, which could weigh on fast-growing shares.",
+  },
+  conflict: {
+    bullish: "Cheaper fuel can slow price rises. Airlines tend to gain, while oil companies earn less.",
+    bearish: "Dearer fuel can push up prices everywhere. Airlines tend to suffer, while oil companies earn more.",
+  },
+};
 
 export type Theme = "rates" | "tariffs" | "inflation" | "conflict";
 
@@ -33,7 +54,7 @@ const COMPANY_RULES: [Tone | null, string][] = [
 ];
 
 /** Reads the headline only, by looking for words that usually go with good or bad news. */
-export function classifyCompany(title: string): Tag {
+export function classifyCompany(title: string): Omit<Tag, "knockOn"> {
   let rest = title.replace(/\s+/g, " ");
   const found: Record<"bullish" | "bearish", string[]> = { bullish: [], bearish: [] };
   for (const [tone, words] of COMPANY_RULES) {
@@ -109,11 +130,11 @@ const DOUBT = /\b(?:no|not|never|unlikely|rules? out|ruled out|fades?|fading|das
 
 /** refs must be sorted with the largest holding first. */
 export function classifyWorld(title: string, fallback: Theme, refs: StockRef[]): Tag {
-  const [, rule] = THEMES.find(([, r]) => r.about.test(title)) ?? THEMES.find(([t]) => t === fallback)!;
+  const [theme, rule] = THEMES.find(([, r]) => r.about.test(title)) ?? THEMES.find(([t]) => t === fallback)!;
   const good = rule.good.test(title);
   const bad = rule.bad.test(title);
   const tone: Tone = good === bad || DOUBT.test(title) ? "neutral" : good ? "bullish" : "bearish";
-  return { tone, reason: [rule.explain[tone], linkToHoldings(title, refs)].filter(Boolean).join(" ") };
+  return { tone, reason: [rule.explain[tone], linkToHoldings(title, refs)].filter(Boolean).join(" "), knockOn: tone === "neutral" ? null : NEXT[theme][tone] };
 }
 
 function linkToHoldings(title: string, refs: StockRef[]): string {

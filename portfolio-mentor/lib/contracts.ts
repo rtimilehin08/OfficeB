@@ -16,6 +16,8 @@ export interface NewsItem {
   tone: Tone;
   /** One plain-English line: why it is good or bad for the holding. */
   reason: string;
+  /** What it could lead to next, for the owner's other holdings. Null when nothing useful can be said. */
+  knockOn: string | null;
 }
 
 export interface NewsDigest {
@@ -107,12 +109,13 @@ export interface MarketsSnapshot {
   notes: string[];
 }
 
-export type Action = "buy more" | "hold" | "trim" | "watch";
+export type Action = "buy" | "hold" | "sell";
 
 export interface Suggestion {
   symbol: string;
   name: string;
   action: Action;
+  /** A hold that is not "low" has something worth a look. */
   urgency: "high" | "normal" | "low";
   headline: string;
   /** Plain-English facts behind the suggestion, each with its number. */

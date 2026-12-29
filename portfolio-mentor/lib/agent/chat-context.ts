@@ -1,5 +1,6 @@
 import type { ChatFacts } from "./chat-rules.ts";
 import { marketStatus, type MarketStatus } from "./hours.ts";
+import { planLine } from "./plan.ts";
 import { pairHoldings } from "./rules.ts";
 
 export const MAX_CONTEXT_CHARS = 14_000;
@@ -51,6 +52,11 @@ export function buildContext(f: ChatFacts): string {
     byNamed(f.report.suggestions).slice(0, 10).map((s) =>
       clean(`${s.symbol}: ${s.action}, ${s.urgency} urgency. ${s.headline} Reasons: ${s.reasons.join(" ")}`, 1100)),
   );
+  section(
+    `Target split, if they add ${f.plan.monthly} ${summary.currency} a month (no single company above 15%)`,
+    f.plan.rows.slice(0, 15).map((r) => clean(planLine(r, summary.currency), 300)),
+  );
+  section("Big days in the next two weeks", f.bigDays.slice(0, 8).map((e) => clean(`${e.date} ${e.time ?? ""} ${e.place}: ${e.title}. ${e.forecast ? `Forecast ${e.forecast}, previous ${e.previous ?? "not known"}. ` : ""}${e.effect}`, 300)));
   section("Next company results", byNamed(f.earnings.upcoming).slice(0, 8).map((e) => compact(e)));
   const fg = f.markets.fearGreed;
   section("Markets", [
@@ -60,7 +66,7 @@ export function buildContext(f: ChatFacts): string {
   section(
     "News from the past week",
     [...byNamed(f.news.company).slice(0, 14), ...f.news.world.slice(0, 5)].map((n) =>
-      clean(`${n.publishedAt.slice(0, 10)} ${n.symbol ?? "World"} (${n.tone}) ${n.title}. ${n.reason}`, 300)),
+      clean(`${n.publishedAt.slice(0, 10)} ${n.symbol ?? "World"} (${n.tone}) ${n.title}. ${n.reason}${n.knockOn ? ` Knock-on: ${n.knockOn}` : ""}`, 380)),
   );
   section("Problems loading data", f.report.notes.map((n) => clean(n)));
 

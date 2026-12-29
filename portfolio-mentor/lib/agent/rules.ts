@@ -1,19 +1,20 @@
 import type { Action, EarningsEvent, Fundamentals, InsiderActivity, NewsItem, Suggestion } from "../contracts.ts";
 import type { PortfolioContext } from "../context.ts";
 import type { Holding } from "../portfolio.ts";
+import { changeOver } from "../sources/yahoo.ts";
 import type { StockRef } from "../stocks.ts";
 
 // How a suggestion is made: each fact below adds or takes away points. Good signs add, warning
-// signs take away. At BUY_AT or above we say "buy more", at TRIM_AT or below we say "trim".
-// Checks that found nothing score 0, and too few checks means no buy or trim at all.
+// signs take away. At BUY_AT or above we say "buy", at SELL_AT or below we say "sell".
+// Checks that found nothing score 0, and too few checks means no buy or sell at all.
 export const RULES = {
   BUY_AT: 3,
-  TRIM_AT: -3,
-  /** Totals this far from zero are worth watching. */
+  SELL_AT: -3,
+  /** Totals this far from zero are worth a look. */
   WATCH_AT: 2,
-  /** Of 5 checks: valuation, one-year range, insiders, analysts, news. */
+  /** Of 6 checks: valuation, one-year range, recent performance, insiders, analysts, news. */
   MIN_CHECKS: 3,
-  /** Percent of the portfolio in one company. Above MAX costs 3 points, above LARGE costs 1. */
+  /** Percent of the portfolio in one company. Above MAX costs 3 points, above LARGE costs 1 and rules out a buy. */
   MAX_WEIGHT: 25,
   LARGE_WEIGHT: 15,
   URGENT_WEIGHT: 40,
@@ -37,7 +38,35 @@ export const RULES = {
   MIN_NEWS: 3,
   NEWS_GAP: 2,
   EARNINGS_DAYS: 7,
+  /** Three-month change that counts as strong or weak, in percent. */
+  STRONG_QUARTER: 10,
+  WEAK_QUARTER: -15,
+  /** A fall from the one-year high that counts as a dip. Funds move less, so theirs is smaller. */
+  DIP: 15,
+  FUND_DIP: 10,
 } as const;
+
+/** How the price has moved lately, in percent. */
+export interface Performance {
+  month: number | null;
+  quarter: number | null;
+  /** Above or below its average price of the last 200 trading days. */
+  versusAverage: number | null;
+  belowHigh: number;
+}
+
+/** From a year of daily closes, oldest first. */
+export function performance(price: number, closes: number[]): Performance {
+  const high = Math.max(price, ...closes);
+  const last200 = closes.slice(-200);
+  const average = last200.reduce((s, c) => s + c, 0) / last200.length;
+  return {
+    month: changeOver(closes, 21),
+    quarter: changeOver(closes, 63),
+    versusAverage: last200.length === 200 ? (price / average - 1) * 100 : null,
+    belowHigh: (1 - price / high) * 100,
+  };
+}
 
 export interface RuleInput {
   symbol: string;
@@ -48,6 +77,7 @@ export interface RuleInput {
   fundamentals: Fundamentals | null;
   insiders: InsiderActivity | null;
   news: { bullish: number; bearish: number; neutral: number } | null;
+  performance: Performance | null;
   /** YYYY-MM-DD */
   nextEarnings: string | null;
   now: Date;
@@ -143,6 +173,21 @@ export function weigh(i: RuleInput): Weighed {
       add(i.fund ? 0 : 1, `The price is only ${pct(Math.max(above, 0))} above its lowest of the past year. That can be a bargain, or a sign of trouble.`);
   }
 
+  const p = i.performance;
+  if (p && p.quarter !== null) {
+    checks++;
+    const recent = `Over the last three months the price is ${upDown(p.quarter)} ${pct(p.quarter)}${p.month === null ? "" : `, and over the last month ${upDown(p.month)} ${pct(p.month)}`}`;
+    const above = p.versusAverage !== null && p.versusAverage > 0;
+    const below = p.versusAverage !== null && p.versusAverage < 0;
+    if (p.quarter >= RULES.STRONG_QUARTER && above) add(i.fund ? 0 : 1, `${recent}. It has been rising steadily.`);
+    else if (p.quarter <= RULES.WEAK_QUARTER && below) add(i.fund ? 0 : -1, `${recent}. It has been falling for a while.`);
+    else add(0, `${recent}.`);
+    if (isDip(p, i.fund))
+      add(1, i.fund
+        ? `It is ${pct(p.belowHigh)} below its highest price of the past year. For a fund spread across many companies, a dip like this can be a chance to buy cheaper.`
+        : `It is ${pct(p.belowHigh)} below its highest price of the past year, but still above its 200-day average. That can be a chance to buy cheaper.`);
+  }
+
   if (i.insiders && !i.fund) {
     checks++;
     const { buys, sells, netShares } = i.insiders;
@@ -174,6 +219,11 @@ export function weigh(i: RuleInput): Weighed {
   return { signals, score: signals.reduce((s, x) => s + x.points, 0), checks };
 }
 
+/** A single share must still be above its long-run average, so a share that only keeps falling is not called a chance. */
+function isDip(p: Performance, fund: boolean): boolean {
+  return fund ? p.belowHigh >= RULES.FUND_DIP : p.belowHigh >= RULES.DIP && (p.versusAverage ?? -1) > 0;
+}
+
 export function suggest(i: RuleInput): Suggestion {
   const { signals, score, checks } = weigh(i);
   const { name, holding, fund } = i;
@@ -184,42 +234,51 @@ export function suggest(i: RuleInput): Suggestion {
   const soon = !fund && wait !== null && wait >= 0 && wait <= RULES.EARNINGS_DAYS;
   const tooHeavy = !fund && weight > RULES.MAX_WEIGHT;
   const bigLoss = (holding?.pnlPercent ?? 0) <= RULES.BIG_LOSS;
+  const large = !fund && weight > RULES.LARGE_WEIGHT;
+  const dip = i.performance !== null && isDip(i.performance, fund);
   const thin = !fund && checks < RULES.MIN_CHECKS;
 
   let action: Action = "hold";
-  if (!fund && !thin) {
-    if (score >= RULES.BUY_AT) action = tooHeavy ? "hold" : "buy more";
-    else if (score <= RULES.TRIM_AT) action = "trim";
-    else if (Math.abs(score) >= RULES.WATCH_AT) action = "watch";
+  let look = false;
+  if (fund) action = dip ? "buy" : "hold";
+  else if (!thin) {
+    if (score >= RULES.BUY_AT && !large) action = "buy";
+    else if (score <= RULES.SELL_AT) action = "sell";
+    else look = Math.abs(score) >= RULES.WATCH_AT;
   }
-  if (soon || (bigMove && action !== "trim")) action = "watch";
-  else if (action === "hold" && (bigLoss || tooHeavy)) action = "watch";
+  if (soon || (bigMove && action !== "sell")) {
+    action = "hold";
+    look = true;
+  } else if (action === "hold" && (bigLoss || tooHeavy)) look = true;
 
   const urgency =
-    bigMove || (!fund && weight > RULES.URGENT_WEIGHT) ? "high" : action !== "hold" ? "normal" : "low";
+    bigMove || (!fund && weight > RULES.URGENT_WEIGHT) ? "high" : action !== "hold" || look ? "normal" : "low";
 
   const reasons = signals.map((s) => s.text);
   if (soon) reasons.unshift(`It reports results ${inDays(wait!)} (${i.nextEarnings}). Prices often jump either way on the day.`);
-  if (thin) reasons.push(`Only ${checks} of our 5 checks had enough data, so this is not a firm view.`);
+  if (thin) reasons.push(`Only ${checks} of our 6 checks had enough data, so this is not a firm view.`);
 
   const good = signals.filter((s) => s.points > 0).length;
   const bad = signals.filter((s) => s.points < 0).length;
   const tally = `${bad} warning ${bad === 1 ? "sign" : "signs"} and ${good} good ${good === 1 ? "sign" : "signs"}`;
   let headline: string;
   if (soon) headline = `${name} reports results ${inDays(wait!)}. Better to wait for them before acting.`;
-  else if (bigMove && action === "watch")
+  else if (bigMove && action === "hold")
     headline = `${name} went ${upDown(day)} ${pct(day)} in the latest trading day. Find out why before you act.`;
-  else if (action === "trim")
+  else if (action === "sell")
     headline = tooHeavy
       ? `${name} is ${pct(weight)} of your invested money. Consider selling a little to spread the risk.`
       : `${name} shows ${tally}. Consider selling a little.`;
-  else if (action === "buy more") headline = `${name} shows ${tally}. It may be worth adding a little.`;
+  else if (fund && action === "buy") headline = `${name} is ${pct(i.performance!.belowHigh)} below its high. If you add money regularly, this is a cheaper time to do it.`;
+  else if (action === "buy") headline = `${name} shows ${tally}. It may be worth adding a little.`;
   else if (tooHeavy) headline = `${name} is a big ${pct(weight)} of your invested money. Think twice before adding more.`;
-  else if (bigLoss && action === "watch") headline = `You are down ${pct(holding!.pnlPercent)} on ${name}. Check that your reason for buying still holds.`;
+  else if (bigLoss) headline = `You are down ${pct(holding!.pnlPercent)} on ${name}. Check that your reason for buying still holds.`;
   else if (thin) headline = `Not enough data on ${name} for a firm view, so hold for now.`;
-  else if (action === "watch")
+  else if (look)
     headline = score > 0
-      ? `${name} shows ${tally}. That is positive, but not enough to buy more yet.`
+      ? large
+        ? `${name} shows ${tally}, but it is already ${pct(weight)} of your money, so don't add more.`
+        : `${name} shows ${tally}. That is positive, but not enough to buy more yet.`
       : `${name} shows ${tally}. Keep an eye on it.`;
   else if (fund) headline = `${name} is a fund spread across many companies. No action needed.`;
   else headline = good && bad ? `Good and bad signs on ${name} roughly balance. No action needed.` : `Nothing stands out on ${name}. No action needed.`;
@@ -228,7 +287,7 @@ export function suggest(i: RuleInput): Suggestion {
 }
 
 const URGENCY = { high: 0, normal: 1, low: 2 };
-const ACTION: Record<Action, number> = { trim: 0, "buy more": 1, watch: 2, hold: 3 };
+const ACTION: Record<Action, number> = { sell: 0, buy: 1, hold: 2 };
 
 /** Most urgent first. Ties keep their order, which is largest holding first. */
 export function sortSuggestions(list: Suggestion[]): Suggestion[] {

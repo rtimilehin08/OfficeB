@@ -1,5 +1,7 @@
+import { cookies } from "next/headers";
 import { answer } from "@/lib/agent/chat";
 import { MAX_BODY_BYTES, parseMessages, readLimited } from "@/lib/agent/messages";
+import { MONTHLY_COOKIE, readMonthly } from "@/lib/agent/plan";
 import { isSameOrigin } from "@/lib/auth";
 import { loadContext } from "@/lib/context";
 import { Trading212Error } from "@/lib/trading212";
@@ -23,7 +25,7 @@ export async function POST(req: Request) {
   if (!messages) return fail(400, "That message could not be read. Try a shorter one.");
 
   try {
-    return Response.json(await answer(await loadContext(), messages));
+    return Response.json(await answer(await loadContext(), messages, readMonthly((await cookies()).get(MONTHLY_COOKIE)?.value)));
   } catch (err) {
     return fail(502, err instanceof Trading212Error ? err.message : "Something went wrong. Try again soon.");
   }

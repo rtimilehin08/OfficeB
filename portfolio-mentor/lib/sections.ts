@@ -51,6 +51,15 @@ export const SECTIONS: Section[] = [
     plans: [],
   },
   {
+    href: "/calendar",
+    label: "Calendar",
+    icon: "calendar",
+    primary: false,
+    ready: true,
+    summary: "Big days for the economy and your companies, with what each one means for you.",
+    plans: [],
+  },
+  {
     href: "/markets",
     label: "Markets",
     icon: "markets",

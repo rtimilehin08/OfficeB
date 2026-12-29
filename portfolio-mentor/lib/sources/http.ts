@@ -15,10 +15,19 @@ export interface FetchOptions {
   timeoutMs?: number;
 }
 
+/**
+ * Next.js hands out an expired answer once more while it fetches a new one, so the first visit of the
+ * day would show yesterday's news. The part after # changes every period and is never sent to the
+ * server. It only gives Next.js a new cache entry, so nothing older than the period is shown.
+ */
+export function freshUrl(url: string, seconds: number, now = Date.now()): string {
+  return `${url}#${Math.floor(now / (seconds * 1000))}`;
+}
+
 export async function fetchText(url: string, o: FetchOptions): Promise<string> {
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetch(freshUrl(url, o.revalidate), {
       headers: o.headers,
       next: { revalidate: o.revalidate },
       signal: AbortSignal.timeout(o.timeoutMs ?? 8_000),
