@@ -108,6 +108,10 @@ export default async function NewsPage({
   const currency = ctx.snapshot.summary.currency;
   const weights = new Map(ctx.holdings.map((h) => [h.symbol, h.weightPercent]));
   const stakes = new Map(ctx.holdings.map((h) => [h.symbol, moneyAtStake(h, currency)]));
+  const bullish = sectionFor(all, "bullish", weights);
+  // A holding with both good and bad news shows its money line in the first section only.
+  const shownAbove = new Set(bullish.shown.map((i) => i.symbol));
+  const otherStakes = new Map([...stakes].filter(([symbol]) => !shownAbove.has(symbol)));
   const period = range === "week" ? "in the last 7 days" : "in the last 24 hours";
   const none = (what: string) => (news.source === "unavailable" ? "News is not available right now." : `No clear ${what} ${period}.`);
   const neutral = sectionFor(all, "neutral", weights, 0).more;
@@ -134,8 +138,8 @@ export default async function NewsPage({
         </div>
       )}
 
-      <ToneSection tone="bullish" section={sectionFor(all, "bullish", weights)} stakes={stakes} empty={none("good news")} />
-      <ToneSection tone="bearish" section={sectionFor(all, "bearish", weights)} stakes={stakes} empty={none("bad news")} />
+      <ToneSection tone="bullish" section={bullish} stakes={stakes} empty={none("good news")} />
+      <ToneSection tone="bearish" section={sectionFor(all, "bearish", weights)} stakes={otherStakes} empty={none("bad news")} />
 
       {neutral.length > 0 && (
         <details className={styles.more}>

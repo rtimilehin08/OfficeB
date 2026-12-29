@@ -200,6 +200,7 @@ test("recent performance adds a dip only while the longer trend is up", () => {
   assert.equal(score({ quarter: -20, versusAverage: -5 }) - base, -1);
   const fund = suggest(input({ fund: true, performance: { month: -8, quarter: -9, versusAverage: -3, belowHigh: 11 } }));
   assert.equal(fund.action, "buy");
+  assert.equal(suggest(input({ fund: true, performance: { month: null, quarter: null, versusAverage: null, belowHigh: 20 } })).action, "hold");
   const p = performance(80, [...Array(199).fill(100), 80]);
   assert.deepEqual([Math.round(p.belowHigh), p.quarter, Math.round(p.versusAverage!)], [20, -20, -20]);
   assert.equal(performance(5, [5]).versusAverage, null);
@@ -220,12 +221,14 @@ test("the plan caps companies, shrinks weak ones and always adds up", () => {
     plan([["A", 500, "hold"], ["B", 500, "hold"]]),
     plan([["A", 100, "buy"], ["B", 100, "hold"], ["F", 800, "hold", "fund"]]),
     plan([["A", 100, "sell"]], 1),
+    plan([["A", 100, "hold"], ["F", 900, "buy", "fund"]]),
+    plan([["F", 1000, "buy", "fund"]]),
     plan([["A", 1, "hold"], ["F", 9999, "hold", "fund"]], 33.33),
   ];
   for (const p of cases) {
     near(p.rows.reduce((s, r) => s + r.target, 0), 100);
     near(p.rows.reduce((s, r) => s + r.invest, 0), p.monthly);
-    for (const r of p.rows) assert.ok(r.invest === 0 || r.invest >= 1);
+    for (const r of p.rows) assert.ok(r.target >= 0 && (r.invest === 0 || r.invest >= 1));
   }
   const [a, b, f] = cases[0]!.rows;
   assert.deepEqual([a!.target, a!.invest, b!.target, b!.invest, f!.invest], [15, 0, 7.5, 0, 100]);

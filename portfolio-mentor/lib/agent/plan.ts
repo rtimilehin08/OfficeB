@@ -60,10 +60,15 @@ export function buildPlan(holdings: Holding[], refs: StockRef[], suggestions: Su
     if (funds.length > 0) for (const f of funds) f.target += spare / funds.length;
     else rows.push({ symbol: null, name: "A broad fund, such as one that tracks the whole world", action: "buy", fund: true, now: 0, target: spare, value: 0, invest: 0, capped: false });
   } else if (spare < -0.01) {
-    const others = rows.filter((r) => r.action === "hold");
-    const from = others.length > 0 ? others : rows;
-    const sum = from.reduce((s, r) => s + r.target, 0);
-    for (const r of from) r.target += (spare * r.target) / sum;
+    // Make room for the Buy growth: holds give up at most half their share, then the growth itself shrinks.
+    const over = -spare;
+    const holds = rows.filter((r) => r.action === "hold");
+    const held = holds.reduce((s, r) => s + r.target, 0);
+    const given = Math.min(over, held / 2);
+    for (const r of holds) r.target -= (given * r.target) / held;
+    const grown = rows.filter((r) => r.target > r.now && r.action === "buy");
+    const growth = grown.reduce((s, r) => s + r.target - r.now, 0);
+    for (const r of grown) r.target -= ((over - given) * (r.target - r.now)) / growth;
   }
 
   const gap = (r: (typeof rows)[number]) => (r.target / 100) * (total + monthly) - r.value;

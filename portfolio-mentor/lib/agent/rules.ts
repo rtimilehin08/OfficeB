@@ -221,6 +221,7 @@ export function weigh(i: RuleInput): Weighed {
 
 /** A single share must still be above its long-run average, so a share that only keeps falling is not called a chance. */
 function isDip(p: Performance, fund: boolean): boolean {
+  if (p.quarter === null) return false; // too new to judge
   return fund ? p.belowHigh >= RULES.FUND_DIP : p.belowHigh >= RULES.DIP && (p.versusAverage ?? -1) > 0;
 }
 
