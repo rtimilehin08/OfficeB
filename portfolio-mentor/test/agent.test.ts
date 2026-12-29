@@ -134,7 +134,7 @@ function facts(question: string, over: Partial<ChatFacts> = {}): ChatFacts {
     suggest(input({ symbol: ref.symbol, name: ref.name, fund: ref.kind === "fund", holding })));
   return {
     ctx, now,
-    plan: buildPlan(ctx.holdings, ctx.refs, suggestions, 100),
+    plan: buildPlan(pairHoldings(ctx), suggestions, 100),
     bigDays: sampleWeek("2026-03-03"),
     report: { source: "sample", suggestions, notes: [] },
     news: { source: "sample", days: 7, taggedBy: "sample", company: [story({})], world: [], notes: [] },
@@ -209,9 +209,11 @@ test("recent performance adds a dip only while the longer trend is up", () => {
 const plan = (rows: [string, number, "buy" | "hold" | "sell", ("fund" | "stock")?][], monthly = 100) => {
   const total = rows.reduce((s, r) => s + r[1], 0);
   return buildPlan(
-    rows.map(([symbol, value]) => holding({ symbol, name: symbol, value, weightPercent: (value / total) * 100 })),
-    rows.map(([name, , , kind]) => ({ ...refs[0]!, name, kind: kind ?? "stock" })),
-    rows.map(([name, , action]) => ({ symbol: name, name, action, urgency: "low" as const, headline: "", reasons: [] })), monthly);
+    rows.map(([symbol, value, , kind]) => ({
+      ref: { ...refs[0]!, symbol, name: "Same name", kind: kind ?? "stock" },
+      holding: holding({ symbol, name: "Same name", value, weightPercent: (value / total) * 100 }),
+    })),
+    rows.map(([symbol, , action]) => ({ symbol, name: "Same name", action, urgency: "low" as const, headline: "", reasons: [] })), monthly);
 };
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.01, `${a} is not ${b}`);
 
@@ -231,6 +233,7 @@ test("the plan caps companies, shrinks weak ones and always adds up", () => {
     near(p.rows.reduce((s, r) => s + r.invest, 0), p.monthly);
     for (const r of p.rows) assert.ok(r.target >= 0 && (r.invest === 0 || r.invest >= 1));
   }
+  assert.deepEqual(cases[0]!.rows.map((r) => r.symbol), ["A", "B", "F"]);
   const [a, b, f] = cases[0]!.rows;
   assert.deepEqual([a!.target, a!.invest, b!.target, b!.invest, f!.invest], [15, 0, 7.5, 0, 100]);
   assert.equal(cases[1]!.rows.at(-1)!.symbol, null);

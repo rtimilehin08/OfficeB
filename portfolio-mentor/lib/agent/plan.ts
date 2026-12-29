@@ -1,7 +1,6 @@
 import type { Action, Suggestion } from "../contracts.ts";
-import { formatMoney, type Holding } from "../portfolio.ts";
-import type { StockRef } from "../stocks.ts";
-import { RULES } from "./rules.ts";
+import { formatMoney } from "../portfolio.ts";
+import { RULES, type Held } from "./rules.ts";
 
 export const MONTHLY_COOKIE = "monthly";
 export const DEFAULT_MONTHLY = 100;
@@ -39,20 +38,18 @@ export function readMonthly(value: unknown): number {
  * a quarter, and one company never goes above LARGE_WEIGHT. Any share left over goes to the funds.
  * Then this month's money is split by how far each holding is below its target.
  */
-export function buildPlan(holdings: Holding[], refs: StockRef[], suggestions: Suggestion[], monthly: number): Plan {
-  const total = holdings.reduce((s, h) => s + h.value, 0);
+export function buildPlan(held: Held[], suggestions: Suggestion[], monthly: number): Plan {
+  const total = held.reduce((s, { holding }) => s + holding.value, 0);
   if (total <= 0) return { monthly, rows: [] };
-  const kinds = new Map(refs.map((r) => [r.name, r.kind]));
-  const symbols = new Map(refs.map((r) => [r.name, r.symbol]));
-  const actions = new Map(suggestions.map((s) => [s.name, s.action]));
+  const actions = new Map(suggestions.map((s) => [s.symbol, s.action]));
 
-  const rows = holdings.map((h) => {
-    const fund = kinds.get(h.name) === "fund";
-    const action = actions.get(h.name) ?? "hold";
+  const rows = held.map(({ ref, holding: h }) => {
+    const fund = ref.kind === "fund";
+    const action = actions.get(ref.symbol) ?? "hold";
     const now = (h.value / total) * 100;
     const wanted = now * (action === "sell" ? SELL_KEEPS : action === "buy" ? BUY_GROWS : 1);
     const target = fund ? wanted : Math.min(wanted, RULES.LARGE_WEIGHT);
-    return { symbol: (symbols.get(h.name) ?? h.symbol) as string | null, name: h.name, action, fund, now, target, value: h.value, invest: 0, capped: !fund && wanted > RULES.LARGE_WEIGHT };
+    return { symbol: ref.symbol as string | null, name: h.name, action, fund, now, target, value: h.value, invest: 0, capped: !fund && wanted > RULES.LARGE_WEIGHT };
   });
 
   const spare = 100 - rows.reduce((s, r) => s + r.target, 0);
@@ -64,9 +61,9 @@ export function buildPlan(holdings: Holding[], refs: StockRef[], suggestions: Su
     // Make room for the Buy growth: holds give up at most half their share, then the growth itself shrinks.
     const over = -spare;
     const holds = rows.filter((r) => r.action === "hold");
-    const held = holds.reduce((s, r) => s + r.target, 0);
-    const given = Math.min(over, held / 2);
-    if (held > 0) for (const r of holds) r.target -= (given * r.target) / held;
+    const holdSum = holds.reduce((s, r) => s + r.target, 0);
+    const given = Math.min(over, holdSum / 2);
+    if (holdSum > 0) for (const r of holds) r.target -= (given * r.target) / holdSum;
     const grown = rows.filter((r) => r.target > r.now && r.action === "buy");
     const growth = grown.reduce((s, r) => s + r.target - r.now, 0);
     for (const r of grown) r.target -= ((over - given) * (r.target - r.now)) / growth;

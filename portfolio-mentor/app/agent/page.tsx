@@ -8,6 +8,7 @@ import { PortfolioError } from "@/components/PortfolioError";
 import { marketStatus } from "@/lib/agent/hours";
 import { getSuggestions } from "@/lib/agent/index";
 import { buildPlan, MONTHLY_COOKIE, readMonthly } from "@/lib/agent/plan";
+import { pairHoldings } from "@/lib/agent/rules";
 import { getCalendar } from "@/lib/calendar";
 import { comingUp } from "@/lib/calendar/parse";
 import { loadContext } from "@/lib/context";
@@ -42,7 +43,7 @@ export default async function AgentPage() {
   }
   const [report, calendar, jar] = await Promise.all([getSuggestions(ctx), getCalendar(ctx), cookies()]);
   const { summary, fetchedAt } = ctx.snapshot;
-  const plan = buildPlan(ctx.holdings, ctx.refs, report.suggestions, readMonthly(jar.get(MONTHLY_COOKIE)?.value));
+  const plan = buildPlan(pairHoldings(ctx), report.suggestions, readMonthly(jar.get(MONTHLY_COOKIE)?.value));
   const bigDays = comingUp(calendar.events, londonToday(), 14).slice(0, 4);
   const money = (n: number) => formatMoney(n, summary.currency);
   const stocks = ctx.refs.filter((r) => r.kind === "stock");

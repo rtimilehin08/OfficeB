@@ -15,6 +15,7 @@ import { rulesAnswer, type ChatFacts } from "./chat-rules.ts";
 import { buildReport } from "./index.ts";
 import { questionMentions, type Mention } from "./mentions.ts";
 import { MAX_CHARS } from "./messages.ts";
+import { pairHoldings } from "./rules.ts";
 import { buildPlan, DEFAULT_MONTHLY } from "./plan.ts";
 
 export async function answer(ctx: PortfolioContext, messages: ChatMessage[], monthly = DEFAULT_MONTHLY): Promise<{ text: string; by: "ai" | "rules" }> {
@@ -57,7 +58,7 @@ async function gather(ctx: PortfolioContext, mentions: Mention[], monthly: numbe
   const report = await buildReport(ctx, news, earnings);
   return {
     ctx, report, news, earnings, markets, now: new Date(),
-    plan: buildPlan(ctx.holdings, ctx.refs, report.suggestions, monthly),
+    plan: buildPlan(pairHoldings(ctx), report.suggestions, monthly),
     bigDays: comingUp(calendar.events, londonToday(), 14),
     mentions: mentions.map((m, i) => ({ ...m, fundamentals: fundamentals[i] ?? null })),
   };
