@@ -223,6 +223,7 @@ test("the plan caps companies, shrinks weak ones and always adds up", () => {
     plan([["A", 100, "sell"]], 1),
     plan([["A", 100, "hold"], ["F", 900, "buy", "fund"]]),
     plan([["F", 1000, "buy", "fund"]]),
+    plan([["Z", 0, "hold"], ["F", 100, "buy", "fund"]]),
     plan([["A", 1, "hold"], ["F", 9999, "hold", "fund"]], 33.33),
   ];
   for (const p of cases) {

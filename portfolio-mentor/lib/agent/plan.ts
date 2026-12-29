@@ -43,6 +43,7 @@ export function buildPlan(holdings: Holding[], refs: StockRef[], suggestions: Su
   const total = holdings.reduce((s, h) => s + h.value, 0);
   if (total <= 0) return { monthly, rows: [] };
   const kinds = new Map(refs.map((r) => [r.name, r.kind]));
+  const symbols = new Map(refs.map((r) => [r.name, r.symbol]));
   const actions = new Map(suggestions.map((s) => [s.name, s.action]));
 
   const rows = holdings.map((h) => {
@@ -51,7 +52,7 @@ export function buildPlan(holdings: Holding[], refs: StockRef[], suggestions: Su
     const now = (h.value / total) * 100;
     const wanted = now * (action === "sell" ? SELL_KEEPS : action === "buy" ? BUY_GROWS : 1);
     const target = fund ? wanted : Math.min(wanted, RULES.LARGE_WEIGHT);
-    return { symbol: h.symbol as string | null, name: h.name, action, fund, now, target, value: h.value, invest: 0, capped: !fund && wanted > RULES.LARGE_WEIGHT };
+    return { symbol: (symbols.get(h.name) ?? h.symbol) as string | null, name: h.name, action, fund, now, target, value: h.value, invest: 0, capped: !fund && wanted > RULES.LARGE_WEIGHT };
   });
 
   const spare = 100 - rows.reduce((s, r) => s + r.target, 0);
@@ -65,7 +66,7 @@ export function buildPlan(holdings: Holding[], refs: StockRef[], suggestions: Su
     const holds = rows.filter((r) => r.action === "hold");
     const held = holds.reduce((s, r) => s + r.target, 0);
     const given = Math.min(over, held / 2);
-    for (const r of holds) r.target -= (given * r.target) / held;
+    if (held > 0) for (const r of holds) r.target -= (given * r.target) / held;
     const grown = rows.filter((r) => r.target > r.now && r.action === "buy");
     const growth = grown.reduce((s, r) => s + r.target - r.now, 0);
     for (const r of grown) r.target -= ((over - given) * (r.target - r.now)) / growth;

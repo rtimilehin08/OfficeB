@@ -6,7 +6,7 @@ import { clean, collect, fromFinnhub, pickCompany, pickWorld, sameStory, searchN
 import { classifyCompany, classifyWorld } from "../lib/news/tone.ts";
 import { readTags, tagRequest } from "../lib/news/ai-tags.ts";
 import { sampleNews } from "../lib/news/sample.ts";
-import { companyKnockOn, moneyAtStake, sectionFor, touched } from "../lib/news/impact.ts";
+import { companyKnockOn, moneyAtStake, moneyBySymbol, sectionFor, touched } from "../lib/news/impact.ts";
 import { parseRange } from "../lib/news/view.ts";
 import { freshUrl } from "../lib/sources/http.ts";
 
@@ -166,6 +166,8 @@ test("a tone section puts the biggest holding first, two stories each, world las
 test("the effect on the owner's money and other holdings is spelled out", () => {
   const h = { symbol: "NVDA", value: 1000, weightPercent: 20 } as Parameters<typeof moneyAtStake>[0];
   assert.match(moneyAtStake(h, "GBP"), /20\.0% of your money.*£50\.00/);
+  const sap = toStockRef("SAPd_EQ", "SAP");
+  assert.deepEqual([...moneyBySymbol([{ ref: sap, holding: h }, { ref: sap, holding: h }])], [["SAP", { value: 2000, weightPercent: 40 }]]);
   assert.match(companyKnockOn(nvda, [nvda, vusa], "bullish")!, /VUSA/);
   assert.equal(companyKnockOn(nvda, [nvda, vusa], "neutral"), null);
 });

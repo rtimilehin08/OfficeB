@@ -7,8 +7,18 @@ const US_FUND = /S&P 500|NASDAQ|MSCI World|All-World|\bUSA?\b/i;
 const EXAMPLE_MOVE = 5;
 
 /** "22.4% of your money. If it moves 5%, your total changes by about £67." */
-export function moneyAtStake(h: Holding, currency: string): string {
+export function moneyAtStake(h: Pick<Holding, "value" | "weightPercent">, currency: string): string {
   return `${h.weightPercent.toFixed(1)}% of your money. If it moves ${EXAMPLE_MOVE}%, your total changes by about ${formatMoney((h.value * EXAMPLE_MOVE) / 100, currency)}.`;
+}
+
+/** Money per short code, as the news uses it. Two holdings with the same code count together. */
+export function moneyBySymbol(held: { ref: StockRef; holding: Holding }[]): Map<string, Pick<Holding, "value" | "weightPercent">> {
+  const out = new Map<string, { value: number; weightPercent: number }>();
+  for (const { ref, holding } of held) {
+    const m = out.get(ref.symbol) ?? { value: 0, weightPercent: 0 };
+    out.set(ref.symbol, { value: m.value + holding.value, weightPercent: m.weightPercent + holding.weightPercent });
+  }
+  return out;
 }
 
 /** Without AI, the knock-on effect comes from what else is owned: shares in the same sector, then funds. */

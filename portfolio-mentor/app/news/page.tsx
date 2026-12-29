@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Notes } from "@/components/Notes";
 import { PortfolioError } from "@/components/PortfolioError";
+import { pairHoldings } from "@/lib/agent/rules";
 import { loadContext, type PortfolioContext } from "@/lib/context";
 import type { NewsDigest, NewsItem, Tone } from "@/lib/contracts";
 import { getNews } from "@/lib/news";
-import { moneyAtStake, sectionFor, touched, type Section } from "@/lib/news/impact";
+import { moneyAtStake, moneyBySymbol, sectionFor, touched, type Section } from "@/lib/news/impact";
 import { parseRange } from "@/lib/news/view";
 import styles from "./news.module.css";
 
@@ -106,8 +107,9 @@ export default async function NewsPage({
   const news = await getNews(ctx, range === "week" ? 7 : 1);
   const all = [...news.company, ...news.world];
   const currency = ctx.snapshot.summary.currency;
-  const weights = new Map(ctx.holdings.map((h) => [h.symbol, h.weightPercent]));
-  const stakes = new Map(ctx.holdings.map((h) => [h.symbol, moneyAtStake(h, currency)]));
+  const owned = [...moneyBySymbol(pairHoldings(ctx))];
+  const weights = new Map(owned.map(([symbol, m]) => [symbol, m.weightPercent]));
+  const stakes = new Map(owned.map(([symbol, m]) => [symbol, moneyAtStake(m, currency)]));
   const bullish = sectionFor(all, "bullish", weights);
   // A holding with both good and bad news shows its money line in the first section only.
   const shownAbove = new Set(bullish.shown.map((i) => i.symbol));
